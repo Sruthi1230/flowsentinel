@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+      xmlns:http="http://www.mulesoft.org/schema/mule/http"
+      xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+      xmlns:db="http://www.mulesoft.org/schema/mule/db"
+      xmlns:doc="http://www.mulesoft.org/schema/mule/documentation">
+  <http:request-config name="HTTP_Request_config">
+    <http:request-connection host="api.example.com" port="443" protocol="HTTPS">
+      <reconnection>
+        <reconnect count="3" frequency="2000"/>
+      </reconnection>
+    </http:request-connection>
+  </http:request-config>
+  <db:config name="Database_Config">
+    <db:my-sql-connection host="localhost" port="3306" user="${db.user}" password="${db.password}" database="shop"/>
+  </db:config>
+  <flow name="flow19">
+    <scheduler doc:name="Scheduler">
+      <scheduling-strategy>
+        <fixed-frequency frequency="60000"/>
+      </scheduling-strategy>
+    </scheduler>
+    <db:select config-ref="Database_Config" doc:name="Select">
+      <db:sql>SELECT * FROM orders</db:sql>
+    </db:select>
+    <flow-ref name="flow19_sub1" doc:name="Flow Reference"/>
+    <ee:transform doc:name="Transform Message" doc:description="input: customerId,status,createdAt">
+      <ee:message>
+        <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+  customerId: payload.customerId,
+  status: payload.status,
+  createdAt: payload.createdAt
+}]]></ee:set-payload>
+      </ee:message>
+    </ee:transform>
+    <ee:transform doc:name="Transform Message" doc:description="input: amount,currency,customerId">
+      <ee:message>
+        <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+  amount: payload.amount,
+  currency: payload.currency,
+  customerId: payload.customerId
+}]]></ee:set-payload>
+      </ee:message>
+    </ee:transform>
+    <http:request method="POST" config-ref="HTTP_Request_config" path="/v1/customers" responseTimeout="10000" doc:name="Request"/>
+    <error-handler>
+      <on-error-continue type="ANY">
+        <logger level="ERROR" message="#[error.description]" doc:name="Logger"/>
+      </on-error-continue>
+    </error-handler>
+  </flow>
+  <sub-flow name="flow19_sub1">
+    <logger level="INFO" message="in subflow" doc:name="Logger"/>
+  </sub-flow>
+</mule>
