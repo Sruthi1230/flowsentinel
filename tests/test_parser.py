@@ -1,4 +1,4 @@
-from flowsentinel.parser.mule_parser import NODE_TYPES, parse_flow
+from flowsentinel.parser.mule_parser import FEATURE_DIM, FEATURE_INDEX, parse_flow
 
 SAMPLE = """<?xml version="1.0" encoding="UTF-8"?>
 <mule xmlns="http://www.mulesoft.org/schema/mule/core"
@@ -26,7 +26,7 @@ def test_node_types_and_shapes(tmp_path):
     types = {d["type"] for _, d in fg.graph.nodes(data=True)}
     assert {"flow", "request", "error-handler", "reconnect"} <= types
     n = fg.graph.number_of_nodes()
-    assert fg.x.shape == (n, len(NODE_TYPES) + 2)
+    assert fg.x.shape == (n, FEATURE_DIM)
     assert fg.adj.shape == (n, n)
 
 
@@ -34,4 +34,4 @@ def test_ref_edge_and_timeout_feature(tmp_path):
     fg = _load(tmp_path)
     assert "ref" in [d["kind"] for _, _, d in fg.graph.edges(data=True)]
     req = next(i for i, d in fg.graph.nodes(data=True) if d["type"] == "request")
-    assert fg.x[req, -2] == 1.0
+    assert fg.x[req, FEATURE_INDEX["has_timeout"]] == 1.0

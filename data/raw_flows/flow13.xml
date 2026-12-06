@@ -3,7 +3,15 @@
       xmlns:http="http://www.mulesoft.org/schema/mule/http"
       xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
       xmlns:db="http://www.mulesoft.org/schema/mule/db"
-      xmlns:doc="http://www.mulesoft.org/schema/mule/documentation">
+      xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+      xmlns:anypoint-mq="http://www.mulesoft.org/schema/mule/anypoint-mq"
+      xmlns:salesforce="http://www.mulesoft.org/schema/mule/salesforce"
+      xmlns:sap="http://www.mulesoft.org/schema/mule/sap"
+      xmlns:batch="http://www.mulesoft.org/schema/mule/batch"
+      xmlns:sftp="http://www.mulesoft.org/schema/mule/sftp"
+      xmlns:vm="http://www.mulesoft.org/schema/mule/vm"
+      xmlns:file="http://www.mulesoft.org/schema/mule/file"
+      xmlns:os="http://www.mulesoft.org/schema/mule/os">
   <http:request-config name="HTTP_Request_config">
     <http:request-connection host="api.example.com" port="443" protocol="HTTPS">
       <reconnection>
@@ -11,16 +19,25 @@
       </reconnection>
     </http:request-connection>
   </http:request-config>
+  <anypoint-mq:config name="Anypoint_MQ_Config">
+    <anypoint-mq:connection url="https://mq-us-east-1.anypoint.mulesoft.com/api/v1" clientId="${mq.client.id}" clientSecret="${mq.client.secret}">
+      <reconnection>
+        <reconnect count="3" frequency="2000"/>
+      </reconnection>
+    </anypoint-mq:connection>
+  </anypoint-mq:config>
+  <salesforce:sfdc-config name="Salesforce_Config">
+    <salesforce:basic-connection username="${sfdc.user}" password="${sfdc.password}" securityToken="${sfdc.token}">
+      <reconnection>
+        <reconnect count="3" frequency="2000"/>
+      </reconnection>
+    </salesforce:basic-connection>
+  </salesforce:sfdc-config>
   <flow name="flow13">
-    <scheduler doc:name="Scheduler">
-      <scheduling-strategy>
-        <fixed-frequency frequency="60000"/>
-      </scheduling-strategy>
-    </scheduler>
-    <until-successful maxRetries="3" millisBetweenRetries="2000" doc:name="Until Successful">
-      <http:request method="POST" config-ref="HTTP_Request_config" path="/v2/invoices" responseTimeout="30000" doc:name="Request"/>
-    </until-successful>
-    <flow-ref name="flow13_sub1" doc:name="Flow Reference"/>
+    <anypoint-mq:subscriber config-ref="Anypoint_MQ_Config" destination="orders-queue" acknowledgementMode="MANUAL" doc:name="Subscriber"/>
+    <salesforce:query config-ref="Salesforce_Config" doc:name="Query">
+      <salesforce:salesforce-query>SELECT Id, Name FROM Account LIMIT 100</salesforce:salesforce-query>
+    </salesforce:query>
     <ee:transform doc:name="Transform Message" doc:description="input: status,currency,createdAt">
       <ee:message>
         <ee:set-payload><![CDATA[%dw 2.0
@@ -33,6 +50,14 @@ output application/json
 }]]></ee:set-payload>
       </ee:message>
     </ee:transform>
+    <try doc:name="Try">
+      <logger level="INFO" message="guarded" doc:name="Logger"/>
+      <error-handler>
+        <on-error-propagate type="ANY">
+          <logger level="ERROR" message="#[error.description]" doc:name="Logger"/>
+        </on-error-propagate>
+      </error-handler>
+    </try>
     <ee:transform doc:name="Transform Message" doc:description="input: amount,status,orderId">
       <ee:message>
         <ee:set-payload><![CDATA[%dw 2.0
@@ -45,13 +70,14 @@ output application/json
 }]]></ee:set-payload>
       </ee:message>
     </ee:transform>
+    <until-successful maxRetries="3" millisBetweenRetries="2000" doc:name="Until Successful">
+      <http:request method="POST" config-ref="HTTP_Request_config" path="/v1/customers" responseTimeout="30000" doc:name="Request"/>
+    </until-successful>
+    <anypoint-mq:ack config-ref="Anypoint_MQ_Config" ackToken="#[attributes.ackToken]" doc:name="Ack"/>
     <error-handler>
-      <on-error-propagate type="ANY">
+      <on-error-continue type="ANY">
         <logger level="ERROR" message="#[error.description]" doc:name="Logger"/>
-      </on-error-propagate>
+      </on-error-continue>
     </error-handler>
   </flow>
-  <sub-flow name="flow13_sub1">
-    <logger level="INFO" message="in subflow" doc:name="Logger"/>
-  </sub-flow>
 </mule>

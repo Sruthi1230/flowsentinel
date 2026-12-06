@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+      xmlns:http="http://www.mulesoft.org/schema/mule/http"
+      xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+      xmlns:db="http://www.mulesoft.org/schema/mule/db"
+      xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+      xmlns:anypoint-mq="http://www.mulesoft.org/schema/mule/anypoint-mq"
+      xmlns:salesforce="http://www.mulesoft.org/schema/mule/salesforce"
+      xmlns:sap="http://www.mulesoft.org/schema/mule/sap"
+      xmlns:batch="http://www.mulesoft.org/schema/mule/batch"
+      xmlns:sftp="http://www.mulesoft.org/schema/mule/sftp"
+      xmlns:vm="http://www.mulesoft.org/schema/mule/vm"
+      xmlns:file="http://www.mulesoft.org/schema/mule/file"
+      xmlns:os="http://www.mulesoft.org/schema/mule/os">
+  <http:listener-config name="HTTP_Listener_config">
+    <http:listener-connection host="0.0.0.0" port="8081"/>
+  </http:listener-config>
+  <http:request-config name="HTTP_Request_config">
+    <http:request-connection host="api.example.com" port="443" protocol="HTTPS">
+      <reconnection>
+        <reconnect count="3" frequency="2000"/>
+      </reconnection>
+    </http:request-connection>
+  </http:request-config>
+  <file:config name="File_Config">
+    <file:connection workingDir="${app.home}/data"/>
+  </file:config>
+  <flow name="flow39">
+    <http:listener config-ref="HTTP_Listener_config" path="/flow39" doc:name="Listener"/>
+    <foreach collection="#[payload.items]" doc:name="For Each">
+      <logger level="INFO" message="item" doc:name="Logger"/>
+    </foreach>
+    <until-successful maxRetries="3" millisBetweenRetries="2000" doc:name="Until Successful">
+      <http:request method="POST" config-ref="HTTP_Request_config" path="/v2/invoices" responseTimeout="10000" doc:name="Request"/>
+    </until-successful>
+    <choice doc:name="Choice">
+      <when expression="#[payload.amount &gt; 1000]">
+        <logger level="INFO" message="High value" doc:name="Logger"/>
+      </when>
+      <otherwise>
+        <logger level="INFO" message="Standard" doc:name="Logger"/>
+      </otherwise>
+    </choice>
+    <file:write config-ref="File_Config" path="out/data.json" mode="CREATE_NEW" doc:name="Write"/>
+    <ee:transform doc:name="Transform Message" doc:description="input: status,orderId,createdAt">
+      <ee:message>
+        <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+  status: payload.status,
+  orderId: payload.orderId,
+  createdAt: payload.createdAt
+}]]></ee:set-payload>
+      </ee:message>
+    </ee:transform>
+    <error-handler>
+      <on-error-continue type="ANY">
+        <logger level="ERROR" message="#[error.description]" doc:name="Logger"/>
+      </on-error-continue>
+    </error-handler>
+  </flow>
+</mule>

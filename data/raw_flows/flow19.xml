@@ -3,7 +3,15 @@
       xmlns:http="http://www.mulesoft.org/schema/mule/http"
       xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
       xmlns:db="http://www.mulesoft.org/schema/mule/db"
-      xmlns:doc="http://www.mulesoft.org/schema/mule/documentation">
+      xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+      xmlns:anypoint-mq="http://www.mulesoft.org/schema/mule/anypoint-mq"
+      xmlns:salesforce="http://www.mulesoft.org/schema/mule/salesforce"
+      xmlns:sap="http://www.mulesoft.org/schema/mule/sap"
+      xmlns:batch="http://www.mulesoft.org/schema/mule/batch"
+      xmlns:sftp="http://www.mulesoft.org/schema/mule/sftp"
+      xmlns:vm="http://www.mulesoft.org/schema/mule/vm"
+      xmlns:file="http://www.mulesoft.org/schema/mule/file"
+      xmlns:os="http://www.mulesoft.org/schema/mule/os">
   <http:request-config name="HTTP_Request_config">
     <http:request-connection host="api.example.com" port="443" protocol="HTTPS">
       <reconnection>
@@ -11,51 +19,49 @@
       </reconnection>
     </http:request-connection>
   </http:request-config>
-  <db:config name="Database_Config">
-    <db:my-sql-connection host="localhost" port="3306" user="${db.user}" password="${db.password}" database="shop"/>
-  </db:config>
+  <vm:config name="VM_Config">
+    <vm:queues>
+      <vm:queue queueName="internal-q"/>
+    </vm:queues>
+  </vm:config>
   <flow name="flow19">
     <scheduler doc:name="Scheduler">
       <scheduling-strategy>
         <fixed-frequency frequency="60000"/>
       </scheduling-strategy>
     </scheduler>
-    <db:select config-ref="Database_Config" doc:name="Select">
-      <db:sql>SELECT * FROM orders</db:sql>
-    </db:select>
-    <flow-ref name="flow19_sub1" doc:name="Flow Reference"/>
-    <ee:transform doc:name="Transform Message" doc:description="input: customerId,status,createdAt">
+    <choice doc:name="Choice">
+      <when expression="#[payload.amount &gt; 1000]">
+        <logger level="INFO" message="High value" doc:name="Logger"/>
+      </when>
+      <otherwise>
+        <logger level="INFO" message="Standard" doc:name="Logger"/>
+      </otherwise>
+    </choice>
+    <vm:publish config-ref="VM_Config" queueName="internal-q" doc:name="Publish"/>
+    <parallel-foreach collection="#[payload.items]" maxConcurrency="4" doc:name="Parallel For Each">
+      <logger level="INFO" message="item" doc:name="Logger"/>
+    </parallel-foreach>
+    <http:request method="POST" config-ref="HTTP_Request_config" path="/v2/invoices" responseTimeout="15000" doc:name="Request"/>
+    <until-successful maxRetries="3" millisBetweenRetries="2000" doc:name="Until Successful">
+      <http:request method="POST" config-ref="HTTP_Request_config" path="/v1/shipments" responseTimeout="10000" doc:name="Request"/>
+    </until-successful>
+    <ee:transform doc:name="Transform Message" doc:description="input: orderId,createdAt,amount">
       <ee:message>
         <ee:set-payload><![CDATA[%dw 2.0
 output application/json
 ---
 {
-  customerId: payload.customerId,
-  status: payload.status,
-  createdAt: payload.createdAt
+  orderId: payload.orderId,
+  createdAt: payload.createdAt,
+  amount: payload.amount
 }]]></ee:set-payload>
       </ee:message>
     </ee:transform>
-    <ee:transform doc:name="Transform Message" doc:description="input: amount,currency,customerId">
-      <ee:message>
-        <ee:set-payload><![CDATA[%dw 2.0
-output application/json
----
-{
-  amount: payload.amount,
-  currency: payload.currency,
-  customerId: payload.customerId
-}]]></ee:set-payload>
-      </ee:message>
-    </ee:transform>
-    <http:request method="POST" config-ref="HTTP_Request_config" path="/v1/customers" responseTimeout="10000" doc:name="Request"/>
     <error-handler>
       <on-error-continue type="ANY">
         <logger level="ERROR" message="#[error.description]" doc:name="Logger"/>
       </on-error-continue>
     </error-handler>
   </flow>
-  <sub-flow name="flow19_sub1">
-    <logger level="INFO" message="in subflow" doc:name="Logger"/>
-  </sub-flow>
 </mule>

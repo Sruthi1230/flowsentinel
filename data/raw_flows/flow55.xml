@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+      xmlns:http="http://www.mulesoft.org/schema/mule/http"
+      xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+      xmlns:db="http://www.mulesoft.org/schema/mule/db"
+      xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+      xmlns:anypoint-mq="http://www.mulesoft.org/schema/mule/anypoint-mq"
+      xmlns:salesforce="http://www.mulesoft.org/schema/mule/salesforce"
+      xmlns:sap="http://www.mulesoft.org/schema/mule/sap"
+      xmlns:batch="http://www.mulesoft.org/schema/mule/batch"
+      xmlns:sftp="http://www.mulesoft.org/schema/mule/sftp"
+      xmlns:vm="http://www.mulesoft.org/schema/mule/vm"
+      xmlns:file="http://www.mulesoft.org/schema/mule/file"
+      xmlns:os="http://www.mulesoft.org/schema/mule/os">
+  <http:request-config name="HTTP_Request_config">
+    <http:request-connection host="api.example.com" port="443" protocol="HTTPS">
+      <reconnection>
+        <reconnect count="3" frequency="2000"/>
+      </reconnection>
+    </http:request-connection>
+  </http:request-config>
+  <salesforce:sfdc-config name="Salesforce_Config">
+    <salesforce:basic-connection username="${sfdc.user}" password="${sfdc.password}" securityToken="${sfdc.token}">
+      <reconnection>
+        <reconnect count="3" frequency="2000"/>
+      </reconnection>
+    </salesforce:basic-connection>
+  </salesforce:sfdc-config>
+  <flow name="flow55">
+    <scheduler doc:name="Scheduler">
+      <scheduling-strategy>
+        <fixed-frequency frequency="60000"/>
+      </scheduling-strategy>
+    </scheduler>
+    <ee:transform doc:name="Transform Message" doc:description="input: amount,orderId,email">
+      <ee:message>
+        <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+  amount: payload.amount,
+  orderId: payload.orderId,
+  email: payload.email
+}]]></ee:set-payload>
+      </ee:message>
+    </ee:transform>
+    <foreach collection="#[payload.items]" doc:name="For Each">
+      <logger level="INFO" message="item" doc:name="Logger"/>
+    </foreach>
+    <until-successful maxRetries="3" millisBetweenRetries="2000" doc:name="Until Successful">
+      <http:request method="POST" config-ref="HTTP_Request_config" path="/v1/orders" responseTimeout="15000" doc:name="Request"/>
+    </until-successful>
+    <salesforce:query config-ref="Salesforce_Config" doc:name="Query">
+      <salesforce:salesforce-query>SELECT Id, Name FROM Account LIMIT 100</salesforce:salesforce-query>
+    </salesforce:query>
+    <error-handler>
+      <on-error-propagate type="ANY">
+        <logger level="ERROR" message="#[error.description]" doc:name="Logger"/>
+      </on-error-propagate>
+    </error-handler>
+  </flow>
+</mule>

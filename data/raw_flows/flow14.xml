@@ -3,7 +3,18 @@
       xmlns:http="http://www.mulesoft.org/schema/mule/http"
       xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
       xmlns:db="http://www.mulesoft.org/schema/mule/db"
-      xmlns:doc="http://www.mulesoft.org/schema/mule/documentation">
+      xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+      xmlns:anypoint-mq="http://www.mulesoft.org/schema/mule/anypoint-mq"
+      xmlns:salesforce="http://www.mulesoft.org/schema/mule/salesforce"
+      xmlns:sap="http://www.mulesoft.org/schema/mule/sap"
+      xmlns:batch="http://www.mulesoft.org/schema/mule/batch"
+      xmlns:sftp="http://www.mulesoft.org/schema/mule/sftp"
+      xmlns:vm="http://www.mulesoft.org/schema/mule/vm"
+      xmlns:file="http://www.mulesoft.org/schema/mule/file"
+      xmlns:os="http://www.mulesoft.org/schema/mule/os">
+  <http:listener-config name="HTTP_Listener_config">
+    <http:listener-connection host="0.0.0.0" port="8081"/>
+  </http:listener-config>
   <http:request-config name="HTTP_Request_config">
     <http:request-connection host="api.example.com" port="443" protocol="HTTPS">
       <reconnection>
@@ -11,32 +22,63 @@
       </reconnection>
     </http:request-connection>
   </http:request-config>
+  <anypoint-mq:config name="Anypoint_MQ_Config">
+    <anypoint-mq:connection url="https://mq-us-east-1.anypoint.mulesoft.com/api/v1" clientId="${mq.client.id}" clientSecret="${mq.client.secret}">
+      <reconnection>
+        <reconnect count="3" frequency="2000"/>
+      </reconnection>
+    </anypoint-mq:connection>
+  </anypoint-mq:config>
+  <salesforce:sfdc-config name="Salesforce_Config">
+    <salesforce:basic-connection username="${sfdc.user}" password="${sfdc.password}" securityToken="${sfdc.token}">
+      <reconnection>
+        <reconnect count="3" frequency="2000"/>
+      </reconnection>
+    </salesforce:basic-connection>
+  </salesforce:sfdc-config>
   <flow name="flow14">
-    <scheduler doc:name="Scheduler">
-      <scheduling-strategy>
-        <fixed-frequency frequency="60000"/>
-      </scheduling-strategy>
-    </scheduler>
-    <ee:transform doc:name="Transform Message" doc:description="input: customerId,createdAt,amount">
+    <http:listener config-ref="HTTP_Listener_config" path="/flow14" doc:name="Listener"/>
+    <ee:transform doc:name="Transform Message" doc:description="input: currency,status,customerId">
       <ee:message>
         <ee:set-payload><![CDATA[%dw 2.0
 output application/json
 ---
 {
-  customerId: payload.customerId,
-  createdAt: payload.createdAt,
-  amount: payload.amount
+  currency: payload.currency,
+  status: payload.status,
+  customerId: payload.customerId
 }]]></ee:set-payload>
       </ee:message>
     </ee:transform>
-    <until-successful maxRetries="3" millisBetweenRetries="2000" doc:name="Until Successful">
-      <http:request method="POST" config-ref="HTTP_Request_config" path="/v2/invoices" responseTimeout="10000" doc:name="Request"/>
-    </until-successful>
-    <logger level="INFO" message="step 2" doc:name="Logger"/>
+    <anypoint-mq:publish config-ref="Anypoint_MQ_Config" destination="orders-queue" doc:name="Publish"/>
+    <ee:transform doc:name="Transform Message" doc:description="input: currency,email,region">
+      <ee:message>
+        <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+  currency: payload.currency,
+  email: payload.email,
+  region: payload.region
+}]]></ee:set-payload>
+      </ee:message>
+    </ee:transform>
+    <batch:execute name="flow14_job" doc:name="Batch Execute"/>
+    <http:request method="POST" config-ref="HTTP_Request_config" path="/v1/customers" responseTimeout="10000" doc:name="Request"/>
+    <salesforce:query config-ref="Salesforce_Config" doc:name="Query">
+      <salesforce:salesforce-query>SELECT Id, Name FROM Account LIMIT 100</salesforce:salesforce-query>
+    </salesforce:query>
     <error-handler>
       <on-error-continue type="ANY">
         <logger level="ERROR" message="#[error.description]" doc:name="Logger"/>
       </on-error-continue>
     </error-handler>
   </flow>
+  <batch:job jobName="flow14_job" maxFailedRecords="0">
+    <batch:process-records>
+      <batch:step name="Step1">
+        <logger level="INFO" message="record" doc:name="Logger"/>
+      </batch:step>
+    </batch:process-records>
+  </batch:job>
 </mule>
