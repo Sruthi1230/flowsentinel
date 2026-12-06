@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+      xmlns:http="http://www.mulesoft.org/schema/mule/http"
+      xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+      xmlns:db="http://www.mulesoft.org/schema/mule/db"
+      xmlns:doc="http://www.mulesoft.org/schema/mule/documentation">
+  <http:listener-config name="HTTP_Listener_config">
+    <http:listener-connection host="0.0.0.0" port="8081"/>
+  </http:listener-config>
+  <http:request-config name="HTTP_Request_config">
+    <http:request-connection host="api.example.com" port="443" protocol="HTTPS">
+      <reconnection>
+        <reconnect count="3" frequency="2000"/>
+      </reconnection>
+    </http:request-connection>
+  </http:request-config>
+  <flow name="flow08">
+    <http:listener config-ref="HTTP_Listener_config" path="/flow08" doc:name="Listener"/>
+    <ee:transform doc:name="Transform Message" doc:description="input: status,customerId,currency">
+      <ee:message>
+        <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+  status: payload.status,
+  customerId: payload.customerId,
+  currency: payload.currency
+}]]></ee:set-payload>
+      </ee:message>
+    </ee:transform>
+    <ee:transform doc:name="Transform Message" doc:description="input: status,createdAt,currency">
+      <ee:message>
+        <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+  status: payload.status,
+  createdAt: payload.createdAt,
+  currency: payload.currency
+}]]></ee:set-payload>
+      </ee:message>
+    </ee:transform>
+    <until-successful maxRetries="3" millisBetweenRetries="2000" doc:name="Until Successful">
+      <http:request method="POST" config-ref="HTTP_Request_config" path="/v2/invoices" responseTimeout="30000" doc:name="Request"/>
+    </until-successful>
+    <error-handler>
+      <on-error-continue type="ANY">
+        <logger level="ERROR" message="#[error.description]" doc:name="Logger"/>
+      </on-error-continue>
+    </error-handler>
+  </flow>
+</mule>

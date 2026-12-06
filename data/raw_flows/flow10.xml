@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+      xmlns:http="http://www.mulesoft.org/schema/mule/http"
+      xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+      xmlns:db="http://www.mulesoft.org/schema/mule/db"
+      xmlns:doc="http://www.mulesoft.org/schema/mule/documentation">
+  <http:listener-config name="HTTP_Listener_config">
+    <http:listener-connection host="0.0.0.0" port="8081"/>
+  </http:listener-config>
+  <http:request-config name="HTTP_Request_config">
+    <http:request-connection host="api.example.com" port="443" protocol="HTTPS">
+      <reconnection>
+        <reconnect count="3" frequency="2000"/>
+      </reconnection>
+    </http:request-connection>
+  </http:request-config>
+  <db:config name="Database_Config">
+    <db:my-sql-connection host="localhost" port="3306" user="${db.user}" password="${db.password}" database="shop"/>
+  </db:config>
+  <flow name="flow10">
+    <http:listener config-ref="HTTP_Listener_config" path="/flow10" doc:name="Listener"/>
+    <set-variable variableName="correlation" value="#[correlationId]" doc:name="Set Variable"/>
+    <db:select config-ref="Database_Config" doc:name="Select">
+      <db:sql>SELECT * FROM orders</db:sql>
+    </db:select>
+    <until-successful maxRetries="3" millisBetweenRetries="2000" doc:name="Until Successful">
+      <http:request method="POST" config-ref="HTTP_Request_config" path="/v1/shipments" responseTimeout="15000" doc:name="Request"/>
+    </until-successful>
+    <ee:transform doc:name="Transform Message" doc:description="input: email,orderId,currency">
+      <ee:message>
+        <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+  email: payload.email,
+  orderId: payload.orderId,
+  currency: payload.currency
+}]]></ee:set-payload>
+      </ee:message>
+    </ee:transform>
+    <flow-ref name="flow10_sub4" doc:name="Flow Reference"/>
+    <error-handler>
+      <on-error-continue type="ANY">
+        <logger level="ERROR" message="#[error.description]" doc:name="Logger"/>
+      </on-error-continue>
+    </error-handler>
+  </flow>
+  <sub-flow name="flow10_sub4">
+    <logger level="INFO" message="in subflow" doc:name="Logger"/>
+  </sub-flow>
+</mule>

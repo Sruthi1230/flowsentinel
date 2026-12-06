@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+      xmlns:http="http://www.mulesoft.org/schema/mule/http"
+      xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+      xmlns:db="http://www.mulesoft.org/schema/mule/db"
+      xmlns:doc="http://www.mulesoft.org/schema/mule/documentation">
+  <http:request-config name="HTTP_Request_config">
+    <http:request-connection host="api.example.com" port="443" protocol="HTTPS">
+      <reconnection>
+        <reconnect count="3" frequency="2000"/>
+      </reconnection>
+    </http:request-connection>
+  </http:request-config>
+  <flow name="flow14">
+    <scheduler doc:name="Scheduler">
+      <scheduling-strategy>
+        <fixed-frequency frequency="60000"/>
+      </scheduling-strategy>
+    </scheduler>
+    <ee:transform doc:name="Transform Message" doc:description="input: customerId,createdAt,amount">
+      <ee:message>
+        <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+  customerId: payload.customerId,
+  createdAt: payload.createdAt,
+  amount: payload.amount
+}]]></ee:set-payload>
+      </ee:message>
+    </ee:transform>
+    <until-successful maxRetries="3" millisBetweenRetries="2000" doc:name="Until Successful">
+      <http:request method="POST" config-ref="HTTP_Request_config" path="/v2/invoices" responseTimeout="10000" doc:name="Request"/>
+    </until-successful>
+    <logger level="INFO" message="step 2" doc:name="Logger"/>
+    <error-handler>
+      <on-error-continue type="ANY">
+        <logger level="ERROR" message="#[error.description]" doc:name="Logger"/>
+      </on-error-continue>
+    </error-handler>
+  </flow>
+</mule>
