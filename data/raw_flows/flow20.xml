@@ -3,10 +3,15 @@
       xmlns:http="http://www.mulesoft.org/schema/mule/http"
       xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
       xmlns:db="http://www.mulesoft.org/schema/mule/db"
-      xmlns:doc="http://www.mulesoft.org/schema/mule/documentation">
-  <http:listener-config name="HTTP_Listener_config">
-    <http:listener-connection host="0.0.0.0" port="8081"/>
-  </http:listener-config>
+      xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+      xmlns:anypoint-mq="http://www.mulesoft.org/schema/mule/anypoint-mq"
+      xmlns:salesforce="http://www.mulesoft.org/schema/mule/salesforce"
+      xmlns:sap="http://www.mulesoft.org/schema/mule/sap"
+      xmlns:batch="http://www.mulesoft.org/schema/mule/batch"
+      xmlns:sftp="http://www.mulesoft.org/schema/mule/sftp"
+      xmlns:vm="http://www.mulesoft.org/schema/mule/vm"
+      xmlns:file="http://www.mulesoft.org/schema/mule/file"
+      xmlns:os="http://www.mulesoft.org/schema/mule/os">
   <http:request-config name="HTTP_Request_config">
     <http:request-connection host="api.example.com" port="443" protocol="HTTPS">
       <reconnection>
@@ -14,46 +19,52 @@
       </reconnection>
     </http:request-connection>
   </http:request-config>
-  <db:config name="Database_Config">
-    <db:my-sql-connection host="localhost" port="3306" user="${db.user}" password="${db.password}" database="shop"/>
-  </db:config>
+  <sftp:config name="SFTP_Config">
+    <sftp:connection host="sftp.example.com" port="22" username="${sftp.user}" password="${sftp.password}" knownHostsFile="${sftp.knownHosts}">
+      <reconnection>
+        <reconnect count="3" frequency="2000"/>
+      </reconnection>
+    </sftp:connection>
+  </sftp:config>
+  <os:object-store name="Object_store" persistent="true" entryTtl="1" entryTtlUnit="HOURS" maxEntries="1000"/>
   <flow name="flow20">
-    <http:listener config-ref="HTTP_Listener_config" path="/flow20" doc:name="Listener"/>
-    <db:select config-ref="Database_Config" doc:name="Select">
-      <db:sql>SELECT * FROM orders</db:sql>
-    </db:select>
+    <scheduler doc:name="Scheduler">
+      <scheduling-strategy>
+        <fixed-frequency frequency="60000"/>
+      </scheduling-strategy>
+    </scheduler>
     <until-successful maxRetries="3" millisBetweenRetries="2000" doc:name="Until Successful">
-      <http:request method="POST" config-ref="HTTP_Request_config" path="/v1/shipments" responseTimeout="30000" doc:name="Request"/>
+      <http:request method="POST" config-ref="HTTP_Request_config" path="/v1/customers" responseTimeout="10000" doc:name="Request"/>
     </until-successful>
-    <ee:transform doc:name="Transform Message" doc:description="input: email,region,status">
+    <until-successful maxRetries="3" millisBetweenRetries="2000" doc:name="Until Successful">
+      <http:request method="POST" config-ref="HTTP_Request_config" path="/v1/customers" responseTimeout="15000" doc:name="Request"/>
+    </until-successful>
+    <batch:execute name="flow20_job" doc:name="Batch Execute"/>
+    <sftp:write config-ref="SFTP_Config" path="out/data.json" doc:name="Write"/>
+    <ee:transform doc:name="Transform Message" doc:description="input: customerId,status,orderId">
       <ee:message>
         <ee:set-payload><![CDATA[%dw 2.0
 output application/json
 ---
 {
-  email: payload.email,
-  region: payload.region,
-  status: payload.status
-}]]></ee:set-payload>
-      </ee:message>
-    </ee:transform>
-    <http:request method="POST" config-ref="HTTP_Request_config" path="/v1/customers" responseTimeout="30000" doc:name="Request"/>
-    <ee:transform doc:name="Transform Message" doc:description="input: amount,status,email">
-      <ee:message>
-        <ee:set-payload><![CDATA[%dw 2.0
-output application/json
----
-{
-  amount: payload.amount,
+  customerId: payload.customerId,
   status: payload.status,
-  email: payload.email
+  orderId: payload.orderId
 }]]></ee:set-payload>
       </ee:message>
     </ee:transform>
+    <os:store key="#[correlationId]" objectStore="Object_store" doc:name="Store"/>
     <error-handler>
-      <on-error-propagate type="ANY">
+      <on-error-continue type="ANY">
         <logger level="ERROR" message="#[error.description]" doc:name="Logger"/>
-      </on-error-propagate>
+      </on-error-continue>
     </error-handler>
   </flow>
+  <batch:job jobName="flow20_job" maxFailedRecords="0">
+    <batch:process-records>
+      <batch:step name="Step1">
+        <logger level="INFO" message="record" doc:name="Logger"/>
+      </batch:step>
+    </batch:process-records>
+  </batch:job>
 </mule>
