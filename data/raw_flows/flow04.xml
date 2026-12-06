@@ -3,10 +3,15 @@
       xmlns:http="http://www.mulesoft.org/schema/mule/http"
       xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
       xmlns:db="http://www.mulesoft.org/schema/mule/db"
-      xmlns:doc="http://www.mulesoft.org/schema/mule/documentation">
-  <http:listener-config name="HTTP_Listener_config">
-    <http:listener-connection host="0.0.0.0" port="8081"/>
-  </http:listener-config>
+      xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+      xmlns:anypoint-mq="http://www.mulesoft.org/schema/mule/anypoint-mq"
+      xmlns:salesforce="http://www.mulesoft.org/schema/mule/salesforce"
+      xmlns:sap="http://www.mulesoft.org/schema/mule/sap"
+      xmlns:batch="http://www.mulesoft.org/schema/mule/batch"
+      xmlns:sftp="http://www.mulesoft.org/schema/mule/sftp"
+      xmlns:vm="http://www.mulesoft.org/schema/mule/vm"
+      xmlns:file="http://www.mulesoft.org/schema/mule/file"
+      xmlns:os="http://www.mulesoft.org/schema/mule/os">
   <http:request-config name="HTTP_Request_config">
     <http:request-connection host="api.example.com" port="443" protocol="HTTPS">
       <reconnection>
@@ -14,24 +19,41 @@
       </reconnection>
     </http:request-connection>
   </http:request-config>
+  <db:config name="Database_Config">
+    <db:my-sql-connection host="localhost" port="3306" user="${db.user}" password="${db.password}" database="shop"/>
+  </db:config>
+  <salesforce:sfdc-config name="Salesforce_Config">
+    <salesforce:basic-connection username="${sfdc.user}" password="${sfdc.password}" securityToken="${sfdc.token}">
+      <reconnection>
+        <reconnect count="3" frequency="2000"/>
+      </reconnection>
+    </salesforce:basic-connection>
+  </salesforce:sfdc-config>
   <flow name="flow04">
-    <http:listener config-ref="HTTP_Listener_config" path="/flow04" doc:name="Listener"/>
-    <set-variable variableName="correlation" value="#[correlationId]" doc:name="Set Variable"/>
-    <ee:transform doc:name="Transform Message" doc:description="input: customerId,status,amount">
+    <scheduler doc:name="Scheduler">
+      <scheduling-strategy>
+        <fixed-frequency frequency="60000"/>
+      </scheduling-strategy>
+    </scheduler>
+    <flow-ref name="flow04_sub0" doc:name="Flow Reference"/>
+    <db:select config-ref="Database_Config" doc:name="Select">
+      <db:sql>SELECT * FROM orders</db:sql>
+    </db:select>
+    <salesforce:query config-ref="Salesforce_Config" doc:name="Query">
+      <salesforce:salesforce-query>SELECT Id, Name FROM Account LIMIT 100</salesforce:salesforce-query>
+    </salesforce:query>
+    <ee:transform doc:name="Transform Message" doc:description="input: region,amount,createdAt">
       <ee:message>
         <ee:set-payload><![CDATA[%dw 2.0
 output application/json
 ---
 {
-  customerId: payload.customerId,
-  status: payload.status,
-  amount: payload.amount
+  region: payload.region,
+  amount: payload.amount,
+  createdAt: payload.createdAt
 }]]></ee:set-payload>
       </ee:message>
     </ee:transform>
-    <until-successful maxRetries="3" millisBetweenRetries="2000" doc:name="Until Successful">
-      <http:request method="POST" config-ref="HTTP_Request_config" path="/v1/shipments" responseTimeout="15000" doc:name="Request"/>
-    </until-successful>
     <until-successful maxRetries="3" millisBetweenRetries="2000" doc:name="Until Successful">
       <http:request method="POST" config-ref="HTTP_Request_config" path="/v1/shipments" responseTimeout="15000" doc:name="Request"/>
     </until-successful>
@@ -41,4 +63,7 @@ output application/json
       </on-error-propagate>
     </error-handler>
   </flow>
+  <sub-flow name="flow04_sub0">
+    <logger level="INFO" message="in subflow" doc:name="Logger"/>
+  </sub-flow>
 </mule>

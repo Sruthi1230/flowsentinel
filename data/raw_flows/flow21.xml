@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+      xmlns:http="http://www.mulesoft.org/schema/mule/http"
+      xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+      xmlns:db="http://www.mulesoft.org/schema/mule/db"
+      xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+      xmlns:anypoint-mq="http://www.mulesoft.org/schema/mule/anypoint-mq"
+      xmlns:salesforce="http://www.mulesoft.org/schema/mule/salesforce"
+      xmlns:sap="http://www.mulesoft.org/schema/mule/sap"
+      xmlns:batch="http://www.mulesoft.org/schema/mule/batch"
+      xmlns:sftp="http://www.mulesoft.org/schema/mule/sftp"
+      xmlns:vm="http://www.mulesoft.org/schema/mule/vm"
+      xmlns:file="http://www.mulesoft.org/schema/mule/file"
+      xmlns:os="http://www.mulesoft.org/schema/mule/os">
+  <http:request-config name="HTTP_Request_config">
+    <http:request-connection host="api.example.com" port="443" protocol="HTTPS">
+      <reconnection>
+        <reconnect count="3" frequency="2000"/>
+      </reconnection>
+    </http:request-connection>
+  </http:request-config>
+  <sftp:config name="SFTP_Config">
+    <sftp:connection host="sftp.example.com" port="22" username="${sftp.user}" password="${sftp.password}" knownHostsFile="${sftp.knownHosts}">
+      <reconnection>
+        <reconnect count="3" frequency="2000"/>
+      </reconnection>
+    </sftp:connection>
+  </sftp:config>
+  <flow name="flow21">
+    <scheduler doc:name="Scheduler">
+      <scheduling-strategy>
+        <fixed-frequency frequency="60000"/>
+      </scheduling-strategy>
+    </scheduler>
+    <sftp:write config-ref="SFTP_Config" path="out/data.json" doc:name="Write"/>
+    <set-variable variableName="correlation" value="#[correlationId]" doc:name="Set Variable"/>
+    <ee:transform doc:name="Transform Message" doc:description="input: orderId,email,region">
+      <ee:message>
+        <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+  orderId: payload.orderId,
+  email: payload.email,
+  region: payload.region
+}]]></ee:set-payload>
+      </ee:message>
+    </ee:transform>
+    <until-successful maxRetries="3" millisBetweenRetries="2000" doc:name="Until Successful">
+      <http:request method="POST" config-ref="HTTP_Request_config" path="/v1/shipments" responseTimeout="30000" doc:name="Request"/>
+    </until-successful>
+    <error-handler>
+      <on-error-propagate type="ANY">
+        <logger level="ERROR" message="#[error.description]" doc:name="Logger"/>
+      </on-error-propagate>
+    </error-handler>
+  </flow>
+</mule>
