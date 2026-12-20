@@ -19,12 +19,15 @@
       </reconnection>
     </http:request-connection>
   </http:request-config>
+  <anypoint-mq:config name="Anypoint_MQ_Config">
+    <anypoint-mq:connection url="https://mq-us-east-1.anypoint.mulesoft.com/api/v1" clientId="${mq.client.id}" clientSecret="${mq.client.secret}">
+      <reconnection>
+        <reconnect count="3" frequency="2000"/>
+      </reconnection>
+    </anypoint-mq:connection>
+  </anypoint-mq:config>
   <flow name="flow23">
-    <scheduler doc:name="Scheduler">
-      <scheduling-strategy>
-        <fixed-frequency frequency="60000"/>
-      </scheduling-strategy>
-    </scheduler>
+    <anypoint-mq:subscriber config-ref="Anypoint_MQ_Config" destination="orders-queue" acknowledgementMode="MANUAL" doc:name="Subscriber"/>
     <choice doc:name="Choice">
       <when expression="#[payload.amount &gt; 1000]">
         <logger level="INFO" message="High value" doc:name="Logger"/>
@@ -57,6 +60,7 @@ output application/json
 }]]></ee:set-payload>
       </ee:message>
     </ee:transform>
+    <anypoint-mq:ack config-ref="Anypoint_MQ_Config" ackToken="#[attributes.ackToken]" doc:name="Ack"/>
     <error-handler>
       <on-error-propagate type="ANY">
         <logger level="ERROR" message="#[error.description]" doc:name="Logger"/>

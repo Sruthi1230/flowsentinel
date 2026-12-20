@@ -12,6 +12,9 @@
       xmlns:vm="http://www.mulesoft.org/schema/mule/vm"
       xmlns:file="http://www.mulesoft.org/schema/mule/file"
       xmlns:os="http://www.mulesoft.org/schema/mule/os">
+  <http:listener-config name="HTTP_Listener_config">
+    <http:listener-connection host="0.0.0.0" port="8081"/>
+  </http:listener-config>
   <http:request-config name="HTTP_Request_config">
     <http:request-connection host="api.example.com" port="443" protocol="HTTPS">
       <reconnection>
@@ -19,20 +22,26 @@
       </reconnection>
     </http:request-connection>
   </http:request-config>
-  <file:config name="File_Config">
-    <file:connection workingDir="${app.home}/data"/>
-  </file:config>
+  <sap:sap-config name="SAP_Config">
+    <sap:simple-connection-provider jcoAsHost="sap.example.com" jcoSysnr="00" jcoClient="100" jcoUser="${sap.user}" jcoPasswd="${sap.password}">
+      <reconnection>
+        <reconnect count="3" frequency="2000"/>
+      </reconnection>
+    </sap:simple-connection-provider>
+  </sap:sap-config>
+  <vm:config name="VM_Config">
+    <vm:queues>
+      <vm:queue queueName="internal-q"/>
+    </vm:queues>
+  </vm:config>
   <flow name="flow10">
-    <scheduler doc:name="Scheduler">
-      <scheduling-strategy>
-        <fixed-frequency frequency="60000"/>
-      </scheduling-strategy>
-    </scheduler>
-    <file:write config-ref="File_Config" path="out/data.json" mode="CREATE_NEW" doc:name="Write"/>
+    <http:listener config-ref="HTTP_Listener_config" path="/flow10" doc:name="Listener"/>
     <batch:execute name="flow10_job" doc:name="Batch Execute"/>
     <until-successful maxRetries="3" millisBetweenRetries="2000" doc:name="Until Successful">
       <http:request method="POST" config-ref="HTTP_Request_config" path="/v1/shipments" responseTimeout="15000" doc:name="Request"/>
     </until-successful>
+    <vm:publish config-ref="VM_Config" queueName="internal-q" doc:name="Publish"/>
+    <sap:sync-rfc config-ref="SAP_Config" key="BAPI_SALESORDER_CREATEFROMDAT2" doc:name="Sync RFC"/>
     <ee:transform doc:name="Transform Message" doc:description="input: email,orderId,currency">
       <ee:message>
         <ee:set-payload><![CDATA[%dw 2.0
@@ -45,10 +54,13 @@ output application/json
 }]]></ee:set-payload>
       </ee:message>
     </ee:transform>
+    <until-successful maxRetries="3" millisBetweenRetries="2000" doc:name="Until Successful">
+      <http:request method="POST" config-ref="HTTP_Request_config" path="/v1/shipments" responseTimeout="10000" doc:name="Request"/>
+    </until-successful>
     <error-handler>
-      <on-error-continue type="ANY">
+      <on-error-propagate type="ANY">
         <logger level="ERROR" message="#[error.description]" doc:name="Logger"/>
-      </on-error-continue>
+      </on-error-propagate>
     </error-handler>
   </flow>
   <batch:job jobName="flow10_job" maxFailedRecords="0">

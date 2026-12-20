@@ -100,3 +100,34 @@ will not equal real-world accuracy, and evaluation on real flows is future work.
 ## License
 
 MIT
+
+## Results
+
+FlowSentinel evaluates a baseline machine learning model against a Graph Neural Network (GNN) to assess fault classification performance in MuleSoft integration flows.
+
+### Model Performance Comparison
+
+The following table compares both models using test macro-F1, any-fault precision, recall, and F1 score.
+
+| Evaluation Metric | Baseline Model | Graph Neural Network |
+|---|---:|---:|
+| Test Macro-F1 | 0.705 | **0.786** |
+| Any-Fault Precision | **0.776** | 0.651 |
+| Any-Fault Recall | 0.913 | **0.966** |
+| Any-Fault F1 | **0.839** | 0.778 |
+
+### Per-Fault F1 Score Comparison
+
+The following chart compares the classification F1 scores of the baseline and graph-based models across individual fault categories.
+
+![Baseline vs GNN F1 Comparison](reports/f1_comparison.png)
+
+### Key Observations
+
+- The GNN achieved a higher test macro-F1 score of 0.786 compared with 0.705 for the baseline, showing improved overall performance across fault categories.
+- The GNN achieved higher any-fault recall (0.966), indicating that it detects a greater proportion of faulty integration flows. However, its lower precision (0.651) indicates an increase in false-positive predictions.
+- Faults whose distinguishing evidence exists only in payload or schema text cannot be fully represented through graph-structural features alone and may require complementary text-based analysis.
+
+### Limitations
+
+The current implementation focuses primarily on structural representations of MuleSoft XML integration flows. Text-dependent faults, such as schema mismatches that require inspecting payload or schema content, remain challenging without dedicated text-based feature extraction.

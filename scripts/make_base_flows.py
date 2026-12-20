@@ -147,12 +147,11 @@ def choice():
 
 
 def error_handler(rng):
-    kind = rng.choice(["on-error-propagate", "on-error-continue"])
     return (
         "    <error-handler>\n"
-        f'      <{kind} type="ANY">\n'
+        '      <on-error-propagate type="ANY">\n'
         '        <logger level="ERROR" message="#[error.description]" doc:name="Logger"/>\n'
-        f"      </{kind}>\n"
+        "      </on-error-propagate>\n"
         "    </error-handler>\n"
     )
 
