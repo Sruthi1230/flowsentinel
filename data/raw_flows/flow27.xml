@@ -12,9 +12,6 @@
       xmlns:vm="http://www.mulesoft.org/schema/mule/vm"
       xmlns:file="http://www.mulesoft.org/schema/mule/file"
       xmlns:os="http://www.mulesoft.org/schema/mule/os">
-  <http:listener-config name="HTTP_Listener_config">
-    <http:listener-connection host="0.0.0.0" port="8081"/>
-  </http:listener-config>
   <http:request-config name="HTTP_Request_config">
     <http:request-connection host="api.example.com" port="443" protocol="HTTPS">
       <reconnection>
@@ -29,39 +26,47 @@
       </reconnection>
     </anypoint-mq:connection>
   </anypoint-mq:config>
+  <sftp:config name="SFTP_Config">
+    <sftp:connection host="sftp.example.com" port="22" username="${sftp.user}" password="${sftp.password}" knownHostsFile="${sftp.knownHosts}">
+      <reconnection>
+        <reconnect count="3" frequency="2000"/>
+      </reconnection>
+    </sftp:connection>
+  </sftp:config>
   <flow name="flow27">
-    <http:listener config-ref="HTTP_Listener_config" path="/flow27" doc:name="Listener"/>
-    <http:request method="POST" config-ref="HTTP_Request_config" path="/v1/orders" responseTimeout="15000" doc:name="Request"/>
-    <anypoint-mq:publish config-ref="Anypoint_MQ_Config" destination="orders-queue" doc:name="Publish"/>
-    <logger level="INFO" message="step 2" doc:name="Logger"/>
-    <ee:transform doc:name="Transform Message" doc:description="input: customerId,currency,orderId">
+    <anypoint-mq:subscriber config-ref="Anypoint_MQ_Config" destination="orders-queue" acknowledgementMode="MANUAL" doc:name="Subscriber"/>
+    <ee:transform doc:name="Transform Message" doc:description="input: customerId,amount,orderId">
       <ee:message>
         <ee:set-payload><![CDATA[%dw 2.0
 output application/json
 ---
 {
   customerId: payload.customerId,
-  currency: payload.currency,
+  amount: payload.amount,
   orderId: payload.orderId
 }]]></ee:set-payload>
       </ee:message>
     </ee:transform>
-    <ee:transform doc:name="Transform Message" doc:description="input: createdAt,status,currency">
-      <ee:message>
-        <ee:set-payload><![CDATA[%dw 2.0
-output application/json
----
-{
-  createdAt: payload.createdAt,
-  status: payload.status,
-  currency: payload.currency
-}]]></ee:set-payload>
-      </ee:message>
-    </ee:transform>
+    <until-successful maxRetries="3" millisBetweenRetries="2000" doc:name="Until Successful">
+      <http:request method="POST" config-ref="HTTP_Request_config" path="/v1/customers" responseTimeout="15000" doc:name="Request"/>
+    </until-successful>
+    <until-successful maxRetries="3" millisBetweenRetries="2000" doc:name="Until Successful">
+      <http:request method="POST" config-ref="HTTP_Request_config" path="/v1/orders" responseTimeout="15000" doc:name="Request"/>
+    </until-successful>
+    <sftp:write config-ref="SFTP_Config" path="out/data.json" doc:name="Write"/>
+    <batch:execute name="flow27_job" doc:name="Batch Execute"/>
+    <anypoint-mq:ack config-ref="Anypoint_MQ_Config" ackToken="#[attributes.ackToken]" doc:name="Ack"/>
     <error-handler>
-      <on-error-continue type="ANY">
+      <on-error-propagate type="ANY">
         <logger level="ERROR" message="#[error.description]" doc:name="Logger"/>
-      </on-error-continue>
+      </on-error-propagate>
     </error-handler>
   </flow>
+  <batch:job jobName="flow27_job" maxFailedRecords="0">
+    <batch:process-records>
+      <batch:step name="Step1">
+        <logger level="INFO" message="record" doc:name="Logger"/>
+      </batch:step>
+    </batch:process-records>
+  </batch:job>
 </mule>

@@ -12,9 +12,6 @@
       xmlns:vm="http://www.mulesoft.org/schema/mule/vm"
       xmlns:file="http://www.mulesoft.org/schema/mule/file"
       xmlns:os="http://www.mulesoft.org/schema/mule/os">
-  <http:listener-config name="HTTP_Listener_config">
-    <http:listener-connection host="0.0.0.0" port="8081"/>
-  </http:listener-config>
   <http:request-config name="HTTP_Request_config">
     <http:request-connection host="api.example.com" port="443" protocol="HTTPS">
       <reconnection>
@@ -22,39 +19,53 @@
       </reconnection>
     </http:request-connection>
   </http:request-config>
-  <file:config name="File_Config">
-    <file:connection workingDir="${app.home}/data"/>
-  </file:config>
+  <anypoint-mq:config name="Anypoint_MQ_Config">
+    <anypoint-mq:connection url="https://mq-us-east-1.anypoint.mulesoft.com/api/v1" clientId="${mq.client.id}" clientSecret="${mq.client.secret}">
+      <reconnection>
+        <reconnect count="3" frequency="2000"/>
+      </reconnection>
+    </anypoint-mq:connection>
+  </anypoint-mq:config>
+  <sftp:config name="SFTP_Config">
+    <sftp:connection host="sftp.example.com" port="22" username="${sftp.user}" password="${sftp.password}" knownHostsFile="${sftp.knownHosts}">
+      <reconnection>
+        <reconnect count="3" frequency="2000"/>
+      </reconnection>
+    </sftp:connection>
+  </sftp:config>
   <flow name="flow53">
-    <http:listener config-ref="HTTP_Listener_config" path="/flow53" doc:name="Listener"/>
-    <file:write config-ref="File_Config" path="out/data.json" mode="CREATE_NEW" doc:name="Write"/>
-    <try doc:name="Try">
-      <logger level="INFO" message="guarded" doc:name="Logger"/>
-      <error-handler>
-        <on-error-propagate type="ANY">
-          <logger level="ERROR" message="#[error.description]" doc:name="Logger"/>
-        </on-error-propagate>
-      </error-handler>
-    </try>
-    <ee:transform doc:name="Transform Message" doc:description="input: email,createdAt,orderId">
+    <anypoint-mq:subscriber config-ref="Anypoint_MQ_Config" destination="orders-queue" acknowledgementMode="MANUAL" doc:name="Subscriber"/>
+    <flow-ref name="flow53_sub0" doc:name="Flow Reference"/>
+    <batch:execute name="flow53_job" doc:name="Batch Execute"/>
+    <sftp:write config-ref="SFTP_Config" path="out/data.json" doc:name="Write"/>
+    <ee:transform doc:name="Transform Message" doc:description="input: orderId,region,customerId">
       <ee:message>
         <ee:set-payload><![CDATA[%dw 2.0
 output application/json
 ---
 {
-  email: payload.email,
-  createdAt: payload.createdAt,
-  orderId: payload.orderId
+  orderId: payload.orderId,
+  region: payload.region,
+  customerId: payload.customerId
 }]]></ee:set-payload>
       </ee:message>
     </ee:transform>
-    <until-successful maxRetries="3" millisBetweenRetries="2000" doc:name="Until Successful">
-      <http:request method="POST" config-ref="HTTP_Request_config" path="/v1/customers" responseTimeout="15000" doc:name="Request"/>
-    </until-successful>
+    <http:request method="POST" config-ref="HTTP_Request_config" path="/v1/shipments" responseTimeout="30000" doc:name="Request"/>
+    <anypoint-mq:ack config-ref="Anypoint_MQ_Config" ackToken="#[attributes.ackToken]" doc:name="Ack"/>
     <error-handler>
       <on-error-propagate type="ANY">
         <logger level="ERROR" message="#[error.description]" doc:name="Logger"/>
       </on-error-propagate>
     </error-handler>
   </flow>
+  <sub-flow name="flow53_sub0">
+    <logger level="INFO" message="in subflow" doc:name="Logger"/>
+  </sub-flow>
+  <batch:job jobName="flow53_job" maxFailedRecords="0">
+    <batch:process-records>
+      <batch:step name="Step1">
+        <logger level="INFO" message="record" doc:name="Logger"/>
+      </batch:step>
+    </batch:process-records>
+  </batch:job>
 </mule>

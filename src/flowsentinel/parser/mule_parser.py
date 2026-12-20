@@ -1,8 +1,9 @@
 """Parse a Mule 4 XML file into a graph plus numpy arrays.
 
 Known element names get their own feature column. Anything else is still described by
-(a) a coarse category inferred from structure, (b) a hashed identity bucket and
-(c) generic risk features, so a connector never seen before still yields a useful vector.
+(a) a coarse category inferred from structure, (b) a hashed identity bucket,
+(c) hashed attribute names and short attribute values, and (d) generic risk features,
+so a connector never seen before still yields a useful vector.
 """
 from __future__ import annotations
 
@@ -30,17 +31,23 @@ CATEGORIES = ["trigger", "operation", "config", "connection", "scope", "router",
 CAT_INDEX = {c: i for i, c in enumerate(CATEGORIES)}
 
 HASH_BUCKETS = 16
+ATTR_BUCKETS = 64
 EXTRA_NAMES = ["has_timeout", "depth", "has_literal_secret", "is_unknown"]
 
 N_TYPES = len(NODE_TYPES)
 HASH_OFFSET = N_TYPES + len(CATEGORIES)
-EXTRA_OFFSET = HASH_OFFSET + HASH_BUCKETS
+ATTR_OFFSET = HASH_OFFSET + HASH_BUCKETS
+EXTRA_OFFSET = ATTR_OFFSET + ATTR_BUCKETS
 FEATURE_DIM = EXTRA_OFFSET + len(EXTRA_NAMES)
 FEATURE_INDEX = {name: EXTRA_OFFSET + i for i, name in enumerate(EXTRA_NAMES)}
 
 TIMEOUT_ATTRS = ("responseTimeout", "timeout", "connectionTimeout")
 SECRET_NAME = re.compile(r"(password|passwd|secret|token|apikey|api-key|privatekey)", re.I)
 SAFE_PREFIX = ("${", "#[", "p::", "secure::")
+# attributes whose values are identifiers that differ between flows, so we don't hash their values
+IGNORE_VALUE_KEYS = {"name", "jobName", "config-ref", "path", "key", "queueName", "destination",
+                     "collection", "variableName", "host", "workingDir", "bootstrapServers",
+                     "topic", "objectStore", "url"}
 
 ROUTERS = {"choice", "scatter-gather", "round-robin", "first-successful"}
 SCOPES = {"flow", "sub-flow", "try", "async", "foreach", "parallel-foreach", "until-successful",
@@ -80,6 +87,16 @@ def _category(el, tag, root):
 def _bucket(el):
     ns = (etree.QName(el).namespace or "").rsplit("/", 1)[-1]
     return zlib.crc32(f"{ns}:{_local(el)}".encode()) % HASH_BUCKETS  # crc32 is stable across runs
+
+
+def _attr_buckets(attrs):
+    """Hashed attribute names, plus hashed name=value for short, non-identifier, non-secret values."""
+    out = set()
+    for k, v in attrs.items():
+        out.add(zlib.crc32(f"a:{k}".encode()) % ATTR_BUCKETS)
+        if v and len(v) <= 12 and k not in IGNORE_VALUE_KEYS and not SECRET_NAME.search(k):
+            out.add(zlib.crc32(f"v:{k}={v}".encode()) % ATTR_BUCKETS)
+    return out
 
 
 def _has_literal_secret(attrs):
@@ -142,6 +159,8 @@ def parse_flow(path) -> FlowGraph:
         x[i, N_TYPES + CAT_INDEX[d["category"]]] = 1.0
         if unknown:
             x[i, HASH_OFFSET + d["bucket"]] = 1.0
+        for b in _attr_buckets(d["attrs"]):
+            x[i, ATTR_OFFSET + b] = 1.0
         x[i, FEATURE_INDEX["has_timeout"]] = 1.0 if any(k in d["attrs"] for k in TIMEOUT_ATTRS) else 0.0
         x[i, FEATURE_INDEX["depth"]] = min(d["depth"], 10) / 10
         x[i, FEATURE_INDEX["has_literal_secret"]] = 1.0 if _has_literal_secret(d["attrs"]) else 0.0

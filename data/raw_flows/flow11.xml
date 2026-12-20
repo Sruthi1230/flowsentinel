@@ -25,31 +25,37 @@
   <db:config name="Database_Config">
     <db:my-sql-connection host="localhost" port="3306" user="${db.user}" password="${db.password}" database="shop"/>
   </db:config>
+  <sap:sap-config name="SAP_Config">
+    <sap:simple-connection-provider jcoAsHost="sap.example.com" jcoSysnr="00" jcoClient="100" jcoUser="${sap.user}" jcoPasswd="${sap.password}">
+      <reconnection>
+        <reconnect count="3" frequency="2000"/>
+      </reconnection>
+    </sap:simple-connection-provider>
+  </sap:sap-config>
   <flow name="flow11">
     <http:listener config-ref="HTTP_Listener_config" path="/flow11" doc:name="Listener"/>
-    <async doc:name="Async">
-      <logger level="INFO" message="async work" doc:name="Logger"/>
-    </async>
+    <http:request method="POST" config-ref="HTTP_Request_config" path="/v1/customers" responseTimeout="30000" doc:name="Request"/>
     <db:select config-ref="Database_Config" doc:name="Select">
       <db:sql>SELECT * FROM orders</db:sql>
     </db:select>
-    <http:request method="POST" config-ref="HTTP_Request_config" path="/v1/orders" responseTimeout="10000" doc:name="Request"/>
-    <ee:transform doc:name="Transform Message" doc:description="input: amount,status,orderId">
+    <http:request method="POST" config-ref="HTTP_Request_config" path="/v1/orders" responseTimeout="15000" doc:name="Request"/>
+    <ee:transform doc:name="Transform Message" doc:description="input: orderId,region,customerId">
       <ee:message>
         <ee:set-payload><![CDATA[%dw 2.0
 output application/json
 ---
 {
-  amount: payload.amount,
-  status: payload.status,
-  orderId: payload.orderId
+  orderId: payload.orderId,
+  region: payload.region,
+  customerId: payload.customerId
 }]]></ee:set-payload>
       </ee:message>
     </ee:transform>
+    <sap:sync-rfc config-ref="SAP_Config" key="BAPI_SALESORDER_CREATEFROMDAT2" doc:name="Sync RFC"/>
     <error-handler>
-      <on-error-continue type="ANY">
+      <on-error-propagate type="ANY">
         <logger level="ERROR" message="#[error.description]" doc:name="Logger"/>
-      </on-error-continue>
+      </on-error-propagate>
     </error-handler>
   </flow>
 </mule>

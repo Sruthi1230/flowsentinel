@@ -22,38 +22,47 @@
       </reconnection>
     </http:request-connection>
   </http:request-config>
+  <salesforce:sfdc-config name="Salesforce_Config">
+    <salesforce:basic-connection username="${sfdc.user}" password="${sfdc.password}" securityToken="${sfdc.token}">
+      <reconnection>
+        <reconnect count="3" frequency="2000"/>
+      </reconnection>
+    </salesforce:basic-connection>
+  </salesforce:sfdc-config>
   <file:config name="File_Config">
     <file:connection workingDir="${app.home}/data"/>
   </file:config>
   <flow name="flow26">
     <http:listener config-ref="HTTP_Listener_config" path="/flow26" doc:name="Listener"/>
-    <until-successful maxRetries="3" millisBetweenRetries="2000" doc:name="Until Successful">
-      <http:request method="POST" config-ref="HTTP_Request_config" path="/v2/invoices" responseTimeout="10000" doc:name="Request"/>
-    </until-successful>
-    <http:request method="POST" config-ref="HTTP_Request_config" path="/v1/shipments" responseTimeout="30000" doc:name="Request"/>
     <file:write config-ref="File_Config" path="out/data.json" mode="CREATE_NEW" doc:name="Write"/>
-    <flow-ref name="flow26_sub3" doc:name="Flow Reference"/>
-    <ee:transform doc:name="Transform Message" doc:description="input: status,currency,customerId">
+    <batch:execute name="flow26_job" doc:name="Batch Execute"/>
+    <salesforce:query config-ref="Salesforce_Config" doc:name="Query">
+      <salesforce:salesforce-query>SELECT Id, Name FROM Account LIMIT 100</salesforce:salesforce-query>
+    </salesforce:query>
+    <ee:transform doc:name="Transform Message" doc:description="input: status,orderId,customerId">
       <ee:message>
         <ee:set-payload><![CDATA[%dw 2.0
 output application/json
 ---
 {
   status: payload.status,
-  currency: payload.currency,
+  orderId: payload.orderId,
   customerId: payload.customerId
 }]]></ee:set-payload>
       </ee:message>
     </ee:transform>
-    <ee:transform doc:name="Transform Message" doc:description="input: region,createdAt,amount">
+    <until-successful maxRetries="3" millisBetweenRetries="2000" doc:name="Until Successful">
+      <http:request method="POST" config-ref="HTTP_Request_config" path="/v2/invoices" responseTimeout="10000" doc:name="Request"/>
+    </until-successful>
+    <ee:transform doc:name="Transform Message" doc:description="input: email,region,createdAt">
       <ee:message>
         <ee:set-payload><![CDATA[%dw 2.0
 output application/json
 ---
 {
+  email: payload.email,
   region: payload.region,
-  createdAt: payload.createdAt,
-  amount: payload.amount
+  createdAt: payload.createdAt
 }]]></ee:set-payload>
       </ee:message>
     </ee:transform>
@@ -63,7 +72,11 @@ output application/json
       </on-error-propagate>
     </error-handler>
   </flow>
-  <sub-flow name="flow26_sub3">
-    <logger level="INFO" message="in subflow" doc:name="Logger"/>
-  </sub-flow>
+  <batch:job jobName="flow26_job" maxFailedRecords="0">
+    <batch:process-records>
+      <batch:step name="Step1">
+        <logger level="INFO" message="record" doc:name="Logger"/>
+      </batch:step>
+    </batch:process-records>
+  </batch:job>
 </mule>

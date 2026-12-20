@@ -19,9 +19,6 @@
       </reconnection>
     </http:request-connection>
   </http:request-config>
-  <db:config name="Database_Config">
-    <db:my-sql-connection host="localhost" port="3306" user="${db.user}" password="${db.password}" database="shop"/>
-  </db:config>
   <anypoint-mq:config name="Anypoint_MQ_Config">
     <anypoint-mq:connection url="https://mq-us-east-1.anypoint.mulesoft.com/api/v1" clientId="${mq.client.id}" clientSecret="${mq.client.secret}">
       <reconnection>
@@ -29,38 +26,46 @@
       </reconnection>
     </anypoint-mq:connection>
   </anypoint-mq:config>
+  <file:config name="File_Config">
+    <file:connection workingDir="${app.home}/data"/>
+  </file:config>
   <flow name="flow28">
-    <scheduler doc:name="Scheduler">
-      <scheduling-strategy>
-        <fixed-frequency frequency="60000"/>
-      </scheduling-strategy>
-    </scheduler>
-    <anypoint-mq:publish config-ref="Anypoint_MQ_Config" destination="orders-queue" doc:name="Publish"/>
-    <flow-ref name="flow28_sub1" doc:name="Flow Reference"/>
-    <http:request method="POST" config-ref="HTTP_Request_config" path="/v1/customers" responseTimeout="15000" doc:name="Request"/>
-    <db:select config-ref="Database_Config" doc:name="Select">
-      <db:sql>SELECT * FROM orders</db:sql>
-    </db:select>
-    <http:request method="POST" config-ref="HTTP_Request_config" path="/v1/shipments" responseTimeout="30000" doc:name="Request"/>
-    <ee:transform doc:name="Transform Message" doc:description="input: amount,region,email">
+    <anypoint-mq:subscriber config-ref="Anypoint_MQ_Config" destination="orders-queue" acknowledgementMode="MANUAL" doc:name="Subscriber"/>
+    <file:write config-ref="File_Config" path="out/data.json" mode="CREATE_NEW" doc:name="Write"/>
+    <http:request method="POST" config-ref="HTTP_Request_config" path="/v1/orders" responseTimeout="15000" doc:name="Request"/>
+    <flow-ref name="flow28_sub2" doc:name="Flow Reference"/>
+    <ee:transform doc:name="Transform Message" doc:description="input: email,amount,status">
+      <ee:message>
+        <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+  email: payload.email,
+  amount: payload.amount,
+  status: payload.status
+}]]></ee:set-payload>
+      </ee:message>
+    </ee:transform>
+    <ee:transform doc:name="Transform Message" doc:description="input: amount,orderId,status">
       <ee:message>
         <ee:set-payload><![CDATA[%dw 2.0
 output application/json
 ---
 {
   amount: payload.amount,
-  region: payload.region,
-  email: payload.email
+  orderId: payload.orderId,
+  status: payload.status
 }]]></ee:set-payload>
       </ee:message>
     </ee:transform>
+    <anypoint-mq:ack config-ref="Anypoint_MQ_Config" ackToken="#[attributes.ackToken]" doc:name="Ack"/>
     <error-handler>
       <on-error-propagate type="ANY">
         <logger level="ERROR" message="#[error.description]" doc:name="Logger"/>
       </on-error-propagate>
     </error-handler>
   </flow>
-  <sub-flow name="flow28_sub1">
+  <sub-flow name="flow28_sub2">
     <logger level="INFO" message="in subflow" doc:name="Logger"/>
   </sub-flow>
 </mule>
