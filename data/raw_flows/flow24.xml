@@ -26,12 +26,12 @@
       </reconnection>
     </anypoint-mq:connection>
   </anypoint-mq:config>
+  <os:object-store name="Object_store" persistent="true" entryTtl="1" entryTtlUnit="HOURS" maxEntries="1000"/>
   <flow name="flow24">
     <anypoint-mq:subscriber config-ref="Anypoint_MQ_Config" destination="orders-queue" acknowledgementMode="MANUAL" doc:name="Subscriber"/>
     <until-successful maxRetries="3" millisBetweenRetries="2000" doc:name="Until Successful">
       <http:request method="POST" config-ref="HTTP_Request_config" path="/v1/shipments" responseTimeout="15000" doc:name="Request"/>
     </until-successful>
-    <anypoint-mq:publish config-ref="Anypoint_MQ_Config" destination="orders-queue" doc:name="Publish"/>
     <ee:transform doc:name="Transform Message" doc:description="input: amount,createdAt,customerId">
       <ee:message>
         <ee:set-payload><![CDATA[%dw 2.0
@@ -44,14 +44,22 @@ output application/json
 }]]></ee:set-payload>
       </ee:message>
     </ee:transform>
-    <until-successful maxRetries="3" millisBetweenRetries="2000" doc:name="Until Successful">
-      <http:request method="POST" config-ref="HTTP_Request_config" path="/v1/customers" responseTimeout="30000" doc:name="Request"/>
-    </until-successful>
+    <os:store key="#[correlationId]" objectStore="Object_store" doc:name="Store"/>
+    <anypoint-mq:publish config-ref="Anypoint_MQ_Config" destination="orders-queue" doc:name="Publish"/>
+    <scatter-gather timeout="30000" doc:name="Scatter-Gather">
+      <route>
+        <logger level="INFO" message="route a" doc:name="Logger"/>
+      </route>
+      <route>
+        <logger level="INFO" message="route b" doc:name="Logger"/>
+      </route>
+    </scatter-gather>
+    <http:request method="POST" config-ref="HTTP_Request_config" path="/v1/customers" responseTimeout="30000" doc:name="Request"/>
     <anypoint-mq:ack config-ref="Anypoint_MQ_Config" ackToken="#[attributes.ackToken]" doc:name="Ack"/>
     <error-handler>
-      <on-error-continue type="ANY">
+      <on-error-propagate type="ANY">
         <logger level="ERROR" message="#[error.description]" doc:name="Logger"/>
-      </on-error-continue>
+      </on-error-propagate>
     </error-handler>
   </flow>
 </mule>

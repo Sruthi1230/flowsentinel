@@ -19,6 +19,13 @@
       </reconnection>
     </http:request-connection>
   </http:request-config>
+  <anypoint-mq:config name="Anypoint_MQ_Config">
+    <anypoint-mq:connection url="https://mq-us-east-1.anypoint.mulesoft.com/api/v1" clientId="${mq.client.id}" clientSecret="${mq.client.secret}">
+      <reconnection>
+        <reconnect count="3" frequency="2000"/>
+      </reconnection>
+    </anypoint-mq:connection>
+  </anypoint-mq:config>
   <sftp:config name="SFTP_Config">
     <sftp:connection host="sftp.example.com" port="22" username="${sftp.user}" password="${sftp.password}" knownHostsFile="${sftp.knownHosts}">
       <reconnection>
@@ -28,11 +35,7 @@
   </sftp:config>
   <os:object-store name="Object_store" persistent="true" entryTtl="1" entryTtlUnit="HOURS" maxEntries="1000"/>
   <flow name="flow20">
-    <scheduler doc:name="Scheduler">
-      <scheduling-strategy>
-        <fixed-frequency frequency="60000"/>
-      </scheduling-strategy>
-    </scheduler>
+    <anypoint-mq:subscriber config-ref="Anypoint_MQ_Config" destination="orders-queue" acknowledgementMode="MANUAL" doc:name="Subscriber"/>
     <until-successful maxRetries="3" millisBetweenRetries="2000" doc:name="Until Successful">
       <http:request method="POST" config-ref="HTTP_Request_config" path="/v1/customers" responseTimeout="10000" doc:name="Request"/>
     </until-successful>
@@ -54,10 +57,11 @@ output application/json
       </ee:message>
     </ee:transform>
     <os:store key="#[correlationId]" objectStore="Object_store" doc:name="Store"/>
+    <anypoint-mq:ack config-ref="Anypoint_MQ_Config" ackToken="#[attributes.ackToken]" doc:name="Ack"/>
     <error-handler>
-      <on-error-continue type="ANY">
+      <on-error-propagate type="ANY">
         <logger level="ERROR" message="#[error.description]" doc:name="Logger"/>
-      </on-error-continue>
+      </on-error-propagate>
     </error-handler>
   </flow>
   <batch:job jobName="flow20_job" maxFailedRecords="0">

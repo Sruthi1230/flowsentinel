@@ -22,19 +22,11 @@
       </reconnection>
     </http:request-connection>
   </http:request-config>
-  <salesforce:sfdc-config name="Salesforce_Config">
-    <salesforce:basic-connection username="${sfdc.user}" password="${sfdc.password}" securityToken="${sfdc.token}">
-      <reconnection>
-        <reconnect count="3" frequency="2000"/>
-      </reconnection>
-    </salesforce:basic-connection>
-  </salesforce:sfdc-config>
   <flow name="flow56">
     <http:listener config-ref="HTTP_Listener_config" path="/flow56" doc:name="Listener"/>
-    <salesforce:query config-ref="Salesforce_Config" doc:name="Query">
-      <salesforce:salesforce-query>SELECT Id, Name FROM Account LIMIT 100</salesforce:salesforce-query>
-    </salesforce:query>
-    <http:request method="POST" config-ref="HTTP_Request_config" path="/v1/customers" responseTimeout="15000" doc:name="Request"/>
+    <until-successful maxRetries="3" millisBetweenRetries="2000" doc:name="Until Successful">
+      <http:request method="POST" config-ref="HTTP_Request_config" path="/v1/orders" responseTimeout="10000" doc:name="Request"/>
+    </until-successful>
     <choice doc:name="Choice">
       <when expression="#[payload.amount &gt; 1000]">
         <logger level="INFO" message="High value" doc:name="Logger"/>
@@ -43,33 +35,27 @@
         <logger level="INFO" message="Standard" doc:name="Logger"/>
       </otherwise>
     </choice>
-    <scatter-gather timeout="30000" doc:name="Scatter-Gather">
-      <route>
-        <logger level="INFO" message="route a" doc:name="Logger"/>
-      </route>
-      <route>
-        <logger level="INFO" message="route b" doc:name="Logger"/>
-      </route>
-    </scatter-gather>
-    <ee:transform doc:name="Transform Message" doc:description="input: region,customerId,amount">
+    <foreach collection="#[payload.items]" doc:name="For Each">
+      <logger level="INFO" message="item" doc:name="Logger"/>
+    </foreach>
+    <http:request method="POST" config-ref="HTTP_Request_config" path="/v1/shipments" responseTimeout="15000" doc:name="Request"/>
+    <set-variable variableName="correlation" value="#[correlationId]" doc:name="Set Variable"/>
+    <ee:transform doc:name="Transform Message" doc:description="input: createdAt,region,orderId">
       <ee:message>
         <ee:set-payload><![CDATA[%dw 2.0
 output application/json
 ---
 {
+  createdAt: payload.createdAt,
   region: payload.region,
-  customerId: payload.customerId,
-  amount: payload.amount
+  orderId: payload.orderId
 }]]></ee:set-payload>
       </ee:message>
     </ee:transform>
-    <foreach collection="#[payload.items]" doc:name="For Each">
-      <logger level="INFO" message="item" doc:name="Logger"/>
-    </foreach>
     <error-handler>
-      <on-error-continue type="ANY">
+      <on-error-propagate type="ANY">
         <logger level="ERROR" message="#[error.description]" doc:name="Logger"/>
-      </on-error-continue>
+      </on-error-propagate>
     </error-handler>
   </flow>
 </mule>

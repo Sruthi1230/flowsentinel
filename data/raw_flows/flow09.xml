@@ -19,6 +19,9 @@
       </reconnection>
     </http:request-connection>
   </http:request-config>
+  <db:config name="Database_Config">
+    <db:my-sql-connection host="localhost" port="3306" user="${db.user}" password="${db.password}" database="shop"/>
+  </db:config>
   <anypoint-mq:config name="Anypoint_MQ_Config">
     <anypoint-mq:connection url="https://mq-us-east-1.anypoint.mulesoft.com/api/v1" clientId="${mq.client.id}" clientSecret="${mq.client.secret}">
       <reconnection>
@@ -28,41 +31,39 @@
   </anypoint-mq:config>
   <flow name="flow09">
     <anypoint-mq:subscriber config-ref="Anypoint_MQ_Config" destination="orders-queue" acknowledgementMode="MANUAL" doc:name="Subscriber"/>
-    <ee:transform doc:name="Transform Message" doc:description="input: currency,orderId,region">
+    <db:select config-ref="Database_Config" doc:name="Select">
+      <db:sql>SELECT * FROM orders</db:sql>
+    </db:select>
+    <ee:transform doc:name="Transform Message" doc:description="input: orderId,currency,status">
       <ee:message>
         <ee:set-payload><![CDATA[%dw 2.0
 output application/json
 ---
 {
+  orderId: payload.orderId,
   currency: payload.currency,
-  orderId: payload.orderId,
-  region: payload.region
+  status: payload.status
 }]]></ee:set-payload>
       </ee:message>
     </ee:transform>
-    <until-successful maxRetries="3" millisBetweenRetries="2000" doc:name="Until Successful">
-      <http:request method="POST" config-ref="HTTP_Request_config" path="/v1/customers" responseTimeout="15000" doc:name="Request"/>
-    </until-successful>
-    <ee:transform doc:name="Transform Message" doc:description="input: status,orderId,customerId">
+    <ee:transform doc:name="Transform Message" doc:description="input: amount,region,email">
       <ee:message>
         <ee:set-payload><![CDATA[%dw 2.0
 output application/json
 ---
 {
-  status: payload.status,
-  orderId: payload.orderId,
-  customerId: payload.customerId
+  amount: payload.amount,
+  region: payload.region,
+  email: payload.email
 }]]></ee:set-payload>
       </ee:message>
     </ee:transform>
-    <until-successful maxRetries="3" millisBetweenRetries="2000" doc:name="Until Successful">
-      <http:request method="POST" config-ref="HTTP_Request_config" path="/v1/shipments" responseTimeout="30000" doc:name="Request"/>
-    </until-successful>
+    <http:request method="POST" config-ref="HTTP_Request_config" path="/v1/orders" responseTimeout="10000" doc:name="Request"/>
     <anypoint-mq:ack config-ref="Anypoint_MQ_Config" ackToken="#[attributes.ackToken]" doc:name="Ack"/>
     <error-handler>
-      <on-error-continue type="ANY">
+      <on-error-propagate type="ANY">
         <logger level="ERROR" message="#[error.description]" doc:name="Logger"/>
-      </on-error-continue>
+      </on-error-propagate>
     </error-handler>
   </flow>
 </mule>

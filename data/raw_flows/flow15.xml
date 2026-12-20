@@ -29,17 +29,13 @@
       </reconnection>
     </anypoint-mq:connection>
   </anypoint-mq:config>
+  <os:object-store name="Object_store" persistent="true" entryTtl="1" entryTtlUnit="HOURS" maxEntries="1000"/>
   <flow name="flow15">
     <http:listener config-ref="HTTP_Listener_config" path="/flow15" doc:name="Listener"/>
-    <try doc:name="Try">
-      <logger level="INFO" message="guarded" doc:name="Logger"/>
-      <error-handler>
-        <on-error-propagate type="ANY">
-          <logger level="ERROR" message="#[error.description]" doc:name="Logger"/>
-        </on-error-propagate>
-      </error-handler>
-    </try>
-    <http:request method="POST" config-ref="HTTP_Request_config" path="/v1/shipments" responseTimeout="30000" doc:name="Request"/>
+    <anypoint-mq:publish config-ref="Anypoint_MQ_Config" destination="orders-queue" doc:name="Publish"/>
+    <until-successful maxRetries="3" millisBetweenRetries="2000" doc:name="Until Successful">
+      <http:request method="POST" config-ref="HTTP_Request_config" path="/v1/shipments" responseTimeout="30000" doc:name="Request"/>
+    </until-successful>
     <ee:transform doc:name="Transform Message" doc:description="input: createdAt,amount,orderId">
       <ee:message>
         <ee:set-payload><![CDATA[%dw 2.0
@@ -52,7 +48,8 @@ output application/json
 }]]></ee:set-payload>
       </ee:message>
     </ee:transform>
-    <anypoint-mq:publish config-ref="Anypoint_MQ_Config" destination="orders-queue" doc:name="Publish"/>
+    <logger level="INFO" message="step 3" doc:name="Logger"/>
+    <os:store key="#[correlationId]" objectStore="Object_store" doc:name="Store"/>
     <error-handler>
       <on-error-propagate type="ANY">
         <logger level="ERROR" message="#[error.description]" doc:name="Logger"/>

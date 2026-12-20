@@ -19,36 +19,55 @@
       </reconnection>
     </http:request-connection>
   </http:request-config>
-  <os:object-store name="Object_store" persistent="true" entryTtl="1" entryTtlUnit="HOURS" maxEntries="1000"/>
+  <db:config name="Database_Config">
+    <db:my-sql-connection host="localhost" port="3306" user="${db.user}" password="${db.password}" database="shop"/>
+  </db:config>
+  <anypoint-mq:config name="Anypoint_MQ_Config">
+    <anypoint-mq:connection url="https://mq-us-east-1.anypoint.mulesoft.com/api/v1" clientId="${mq.client.id}" clientSecret="${mq.client.secret}">
+      <reconnection>
+        <reconnect count="3" frequency="2000"/>
+      </reconnection>
+    </anypoint-mq:connection>
+  </anypoint-mq:config>
   <flow name="flow57">
-    <scheduler doc:name="Scheduler">
-      <scheduling-strategy>
-        <fixed-frequency frequency="60000"/>
-      </scheduling-strategy>
-    </scheduler>
-    <ee:transform doc:name="Transform Message" doc:description="input: orderId,currency,region">
+    <anypoint-mq:subscriber config-ref="Anypoint_MQ_Config" destination="orders-queue" acknowledgementMode="MANUAL" doc:name="Subscriber"/>
+    <batch:execute name="flow57_job" doc:name="Batch Execute"/>
+    <choice doc:name="Choice">
+      <when expression="#[payload.amount &gt; 1000]">
+        <logger level="INFO" message="High value" doc:name="Logger"/>
+      </when>
+      <otherwise>
+        <logger level="INFO" message="Standard" doc:name="Logger"/>
+      </otherwise>
+    </choice>
+    <http:request method="POST" config-ref="HTTP_Request_config" path="/v2/invoices" responseTimeout="15000" doc:name="Request"/>
+    <ee:transform doc:name="Transform Message" doc:description="input: region,customerId,orderId">
       <ee:message>
         <ee:set-payload><![CDATA[%dw 2.0
 output application/json
 ---
 {
-  orderId: payload.orderId,
-  currency: payload.currency,
-  region: payload.region
+  region: payload.region,
+  customerId: payload.customerId,
+  orderId: payload.orderId
 }]]></ee:set-payload>
       </ee:message>
     </ee:transform>
-    <parallel-foreach collection="#[payload.items]" maxConcurrency="4" doc:name="Parallel For Each">
-      <logger level="INFO" message="item" doc:name="Logger"/>
-    </parallel-foreach>
-    <os:store key="#[correlationId]" objectStore="Object_store" doc:name="Store"/>
-    <until-successful maxRetries="3" millisBetweenRetries="2000" doc:name="Until Successful">
-      <http:request method="POST" config-ref="HTTP_Request_config" path="/v1/shipments" responseTimeout="10000" doc:name="Request"/>
-    </until-successful>
+    <db:select config-ref="Database_Config" doc:name="Select">
+      <db:sql>SELECT * FROM orders</db:sql>
+    </db:select>
+    <anypoint-mq:ack config-ref="Anypoint_MQ_Config" ackToken="#[attributes.ackToken]" doc:name="Ack"/>
     <error-handler>
       <on-error-propagate type="ANY">
         <logger level="ERROR" message="#[error.description]" doc:name="Logger"/>
       </on-error-propagate>
     </error-handler>
   </flow>
+  <batch:job jobName="flow57_job" maxFailedRecords="0">
+    <batch:process-records>
+      <batch:step name="Step1">
+        <logger level="INFO" message="record" doc:name="Logger"/>
+      </batch:step>
+    </batch:process-records>
+  </batch:job>
 </mule>
