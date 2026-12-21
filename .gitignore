@@ -224,3 +224,6 @@ __marimo__/
 
 data/synthetic/*.xmldata/processed/
 data/processed/
+
+data/raw_flows/*.xml
+data/synthetic/*.xml
