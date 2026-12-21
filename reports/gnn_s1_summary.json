@@ -1,0 +1,22 @@
+{
+  "tag": "gnn_s1",
+  "best_epoch": 41,
+  "test_macro_f1": 0.8656635382419811,
+  "any_fault_precision": 1.0,
+  "any_fault_recall": 0.908433734939759,
+  "any_fault_f1": 0.9520202020202021,
+  "flow_threshold": 0.8999999999999999,
+  "faulty_fraction_test": 0.6014492753623188,
+  "args": {
+    "tag": "gnn_s1",
+    "layers": 2,
+    "hidden": 32,
+    "epochs": 150,
+    "batch": 32,
+    "lr": 0.01,
+    "wd": 0.0001,
+    "patience": 20,
+    "seed": 1,
+    "rebuild": false
+  }
+}
