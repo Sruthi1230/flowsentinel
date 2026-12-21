@@ -1,0 +1,22 @@
+{
+  "tag": "baseline_s0",
+  "best_epoch": 52,
+  "test_macro_f1": 0.7833152294358258,
+  "any_fault_precision": 0.8792270531400966,
+  "any_fault_recall": 0.8425925925925926,
+  "any_fault_f1": 0.8605200945626479,
+  "flow_threshold": 0.75,
+  "faulty_fraction_test": 0.6260869565217392,
+  "args": {
+    "tag": "baseline_s0",
+    "layers": 0,
+    "hidden": 32,
+    "epochs": 150,
+    "batch": 32,
+    "lr": 0.01,
+    "wd": 0.0001,
+    "patience": 20,
+    "seed": 0,
+    "rebuild": true
+  }
+}
