@@ -5,3 +5,6 @@ networkx
 matplotlib
 pytest
 jupyter
+sentence-transformers
+torch
+transformers
