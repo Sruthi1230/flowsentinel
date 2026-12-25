@@ -5,3 +5,4 @@ networkx
 matplotlib
 pytest
 jupyter
+sentence-transformers
