@@ -1,0 +1,3 @@
+system,macro_f1,f1_schema_mismatch,f1_sfdc_unbounded_query,any_precision,any_recall,any_f1
+gnn_only,0.885,0.154,0.0,0.672,0.971,0.794
+gnn+code,0.988,1.0,1.0,1.0,0.993,0.996

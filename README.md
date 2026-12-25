@@ -101,3 +101,21 @@ docs/            fault taxonomy
 reports/         metrics from each run
 notebooks/       analysis
 ```
+
+## Results: code model and fusion
+
+| Snippet-level / flow-level F1 | schema_mismatch | sfdc_unbounded_query |
+|---|---|---|
+| Rules | 1.000 / 1.000 | 1.000 / 1.000 |
+| TF-IDF + logistic regression | 1.000 / 0.786 | 1.000 / 1.000 |
+| Fine-tuned CodeBERT | 1.000 / 1.000 | 1.000 / 1.000 |
+
+TF-IDF fails on unseen field names (flow-level recall 0.648); CodeBERT does not.
+
+| System (3 seeds, test splits) | Macro-F1 | Any-fault precision | Any-fault recall | Any-fault F1 |
+|---|---|---|---|---|
+| Graph network only | 0.881 | 0.658 | 0.981 | 0.787 |
+| Graph network + code model | 0.979 | 0.998 | 0.995 | 0.997 |
+
+The faults are synthetic and rule-defined, so rules also solve the text faults perfectly. Scores on
+real-world flows will be lower; the agent combines rules, models and retrieval.
