@@ -1,0 +1,13 @@
+model,class,precision,recall,f1,support
+rules (snippet test),schema_mismatch,1.0,1.0,1.0,278
+rules (snippet test),sfdc_unbounded_query,1.0,1.0,1.0,202
+rules (flow level),schema_mismatch,1.0,1.0,1.0,321
+rules (flow level),sfdc_unbounded_query,1.0,1.0,1.0,62
+tfidf_lr (snippet test),schema_mismatch,1.0,1.0,1.0,278
+tfidf_lr (snippet test),sfdc_unbounded_query,1.0,1.0,1.0,202
+tfidf_lr (flow level),schema_mismatch,1.0,0.648,0.786,321
+tfidf_lr (flow level),sfdc_unbounded_query,1.0,1.0,1.0,62
+codebert (snippet test),schema_mismatch,1.0,1.0,1.0,278
+codebert (snippet test),sfdc_unbounded_query,1.0,1.0,1.0,202
+codebert (flow level),schema_mismatch,1.0,1.0,1.0,321
+codebert (flow level),sfdc_unbounded_query,1.0,1.0,1.0,62
