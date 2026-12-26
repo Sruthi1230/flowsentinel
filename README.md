@@ -119,3 +119,13 @@ TF-IDF fails on unseen field names (flow-level recall 0.648); CodeBERT does not.
 
 The faults are synthetic and rule-defined, so rules also solve the text faults perfectly. Scores on
 real-world flows will be lower; the agent combines rules, models and retrieval.
+
+## Results: retrieval (72 documents, 54 held-out symptom queries)
+
+| Mode | Recall@1 | Recall@3 | Recall@5 | MRR |
+|---|---|---|---|---|
+| BM25 (NumPy) | 0.778 | 0.963 | 0.981 | 0.874 |
+| Dense (MiniLM) | 0.796 | 0.907 | 0.963 | 0.866 |
+| Hybrid (RRF) | 0.778 | 0.981 | 1.000 | 0.875 |
+
+The knowledge base is synthetic and the evaluation small, so this is a sanity check, not a benchmark.
