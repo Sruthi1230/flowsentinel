@@ -73,7 +73,7 @@ class Retriever:
         self.bm25 = BM25(texts)
         self.dense = Dense(texts) if dense else None
 
-    def search(self, query, k=5, mode="hybrid"):
+    def search(self, query, k=5, mode="hybrid", fault=None):
         if self.dense is None or mode == "bm25":
             order = _order(self.bm25.scores(query))
         elif mode == "dense":
@@ -85,4 +85,6 @@ class Retriever:
                 ranks[_order(sc)] = np.arange(len(sc))
                 fused += 1.0 / (60 + ranks + 1)
             order = _order(fused)
+        if fault is not None:
+            order = [i for i in order if self.docs[i]["fault"] == fault]
         return [self.docs[i] | {"rank": r + 1} for r, i in enumerate(order[:k])]
