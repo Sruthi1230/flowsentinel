@@ -86,6 +86,10 @@ class FlowSentinelAgent:
         a["all_faults"] = sorted({f["fault"] for f in a["faults"]} | set(a["rule_faults"]))
         return a
 
+    def analyze(self, path):
+        """Public entry point: models + rules on one file, without fixing anything."""
+        return self._analyze_path(path)
+    
     # ---- graph nodes -------------------------------------------------------------------
     def _n_analyze(self, s):
         a = self._analyze_path(s["current_path"])

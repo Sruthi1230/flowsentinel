@@ -228,3 +228,6 @@ data/processed/
 data/raw_flows/*.xml
 data/synthetic/*.xmldata/snippets/
 artifacts/codebert/
+reports/agent_eval/
+reports/agent/
+body.json
