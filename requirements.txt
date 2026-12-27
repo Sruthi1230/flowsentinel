@@ -8,3 +8,4 @@ jupyter
 sentence-transformers
 torch
 transformers
+langgraph

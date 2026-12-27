@@ -119,3 +119,70 @@ TF-IDF fails on unseen field names (flow-level recall 0.648); CodeBERT does not.
 
 The faults are synthetic and rule-defined, so rules also solve the text faults perfectly. Scores on
 real-world flows will be lower; the agent combines rules, models and retrieval.
+
+## Agent
+
+The agent reviews one Mule flow end to end: it analyses the flow, retrieves evidence, patches it, and a critic re-checks the patched flow before anything is reported.
+
+```mermaid
+flowchart LR
+  A["Analyze<br/>graph network + CodeBERT + rules"] --> B["Retrieve<br/>incident knowledge base"]
+  B --> C["Fix<br/>deterministic patchers"]
+  C --> D["Verify<br/>critic: models + rules"]
+  D -->|faults remain and are fixable| B
+  D -->|done or stuck| E[Report]
+  A -->|nothing found| E
+```
+
+| Step | What it does |
+|---|---|
+| Analyze | Scores the flow with the NumPy graph network, the fine-tuned CodeBERT (text faults) and independent rule detectors. A fault counts if either the models or the rules flag it. |
+| Retrieve | Hybrid search (BM25 + dense embeddings, reciprocal rank fusion) over the incident knowledge base returns the cause, recommended fix, prevention and similar past incidents. |
+| Fix | One deterministic patcher per fault, the inverse of the matching fault injector. Patches are reproducible and need no API key. |
+| Verify | The critic re-analyses the patched flow with the models and the rules. The loop runs at most 3 rounds; a fault that cannot be fixed automatically is marked "needs human review". |
+| Report | A Markdown and JSON report, plus the patched flow. |
+
+No LLM is required. Detection, retrieval, fixing and verification are local, and the agent is "agentic" in the sense of a tool-using loop with a critic and a stopping rule. The short summary at the top of each report comes from a template by default; a local Ollama model (`FLOWSENTINEL_OLLAMA_MODEL`) or the Anthropic API (`ANTHROPIC_API_KEY`) can write it instead.
+
+### Example
+
+Input: `flow103_v004.xml`, which has two injected faults.
+
+```
+Status: fixed | Risk score: 1.0 | Fix rounds: 1
+
+## missing_error_handler
+- Found by: both (model probability 1.0)
+- Why it matters: The flow has no error handler, so errors propagate unhandled to the caller or the runtime.
+- Recommended fix: Add an error handler that logs the error with the correlation id and returns a clean error response.
+- Applied: flow flow103: added an error handler that logs and propagates
+
+## sfdc_unbounded_query
+- Found by: both (model probability 0.998), at flow103
+- Recommended fix: Add a LIMIT or filter, paginate large reads and use batch processing for bulk data.
+- Applied: flow103: added LIMIT 1000 to the SOQL query
+
+## Verification (critic: models + rules)
+- Round 1: resolved ['missing_error_handler', 'sfdc_unbounded_query'], introduced none, still flagged none
+```
+
+### Evaluation
+
+150 faulty and 50 clean flows from the held-out test split (seed 0), which the graph network never trained on. `python scripts/eval_agent.py` reproduces it.
+
+| Check | Result |
+|---|---|
+| Injected faults detected | 1.000 |
+| Injected faults cleared (models and rules both agree) | 1.000 |
+| Flow fully clean after fixing | 1.000 |
+| New faults introduced by a fix | 0.000 |
+| Clean flows left untouched | 1.000 (50 flows) |
+
+Every fault type scored 1.0 (`reports/agent_eval_per_fault.csv`), but some have very few flows (`scatter_gather_no_timeout` 1, `batch_unlimited_failures` 2, `sftp_no_host_verification` 3), so those rows are anecdotal.
+
+### How to read these numbers
+
+- "Detected" means the models or the rules flagged the fault. The rule detectors are exact on synthetic faults, so this column says little about the models; their stand-alone accuracy is in the fusion table above.
+- The critic's two checks and the fixers were written from the same definition of each fault, so the 1.0s show the loop is self-consistent, not that it would score 1.0 on real flows.
+- Faults are injected by rules into generated flows. Real flows are messier, so expect lower scores and treat every patch as a suggestion: always review the diff before merging.
+- Faults outside the 18 known types get no automatic fix. They fall back to generic rule findings, the novelty check (elements never seen in training) and retrieval over the knowledge base.
