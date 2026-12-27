@@ -11,7 +11,11 @@ class CodeModel:
         import torch
         from transformers import AutoModelForSequenceClassification, AutoTokenizer
         self.torch = torch
-        self.tok = AutoTokenizer.from_pretrained(path)
+        try:
+            self.tok = AutoTokenizer.from_pretrained(path)
+        except Exception:
+            # fine-tuning never changes the tokenizer, so the original CodeBERT one is identical
+            self.tok = AutoTokenizer.from_pretrained("microsoft/codebert-base")
         self.model = AutoModelForSequenceClassification.from_pretrained(path).eval()
 
     def probs(self, texts, batch=32):

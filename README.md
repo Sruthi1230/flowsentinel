@@ -186,3 +186,12 @@ Every fault type scored 1.0 (`reports/agent_eval_per_fault.csv`), but some have 
 - The critic's two checks and the fixers were written from the same definition of each fault, so the 1.0s show the loop is self-consistent, not that it would score 1.0 on real flows.
 - Faults are injected by rules into generated flows. Real flows are messier, so expect lower scores and treat every patch as a suggestion: always review the diff before merging.
 - Faults outside the 18 known types get no automatic fix. They fall back to generic rule findings, the novelty check (elements never seen in training) and retrieval over the knowledge base.
+## Results: retrieval (72 documents, 54 held-out symptom queries)
+
+| Mode | Recall@1 | Recall@3 | Recall@5 | MRR |
+|---|---|---|---|---|
+| BM25 (NumPy) | 0.778 | 0.963 | 0.981 | 0.874 |
+| Dense (MiniLM) | 0.796 | 0.907 | 0.963 | 0.866 |
+| Hybrid (RRF) | 0.778 | 0.981 | 1.000 | 0.875 |
+
+The knowledge base is synthetic and the evaluation small, so this is a sanity check, not a benchmark.
