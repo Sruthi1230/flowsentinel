@@ -1,0 +1,16 @@
+{
+  "file": "data/synthetic/flow01_v000.xml",
+  "status": "clean",
+  "risk": 0.002,
+  "found": [],
+  "advice": {},
+  "related": [],
+  "fixes_applied": {},
+  "needs_human": [],
+  "rounds": 0,
+  "verification": [],
+  "patched_file": null,
+  "model_faults_after": [],
+  "rule_faults_after": [],
+  "unseen_elements": []
+}
