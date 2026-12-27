@@ -9,3 +9,7 @@ sentence-transformers
 torch
 transformers
 langgraph
+fastapi
+uvicorn
+streamlit
+httpx

@@ -195,3 +195,22 @@ Every fault type scored 1.0 (`reports/agent_eval_per_fault.csv`), but some have 
 | Hybrid (RRF) | 0.778 | 0.981 | 1.000 | 0.875 |
 
 The knowledge base is synthetic and the evaluation small, so this is a sanity check, not a benchmark.
+
+## Run it
+
+```
+# API (interactive docs at http://localhost:8000/docs)
+uvicorn flowsentinel.api:app --port 8000
+
+# Web UI
+streamlit run app/streamlit_app.py
+```
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /health` | Is the service up |
+| `POST /analyze` | Find faults (models + rules); changes nothing |
+| `POST /review` | Full agent run: find, retrieve evidence, fix, verify; returns report, diff and patched XML |
+| `POST /ask` | Search the incident knowledge base with a plain-language symptom |
+
+The API has no authentication or rate limiting. Run it locally or on a private network and do not expose it publicly as is. Uploaded XML with `DOCTYPE` or `ENTITY` declarations is rejected.
