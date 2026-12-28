@@ -1,0 +1,13 @@
+.venv
+.git
+__pycache__
+*.pyc
+.pytest_cache
+data/raw_flows
+data/processed
+data/snippets
+data/synthetic/*.xml
+reports
+notebooks
+body.json
+codebert.zip

@@ -1,0 +1,10 @@
+numpy
+pandas
+lxml
+networkx
+transformers
+sentence-transformers
+langgraph
+fastapi
+uvicorn
+streamlit

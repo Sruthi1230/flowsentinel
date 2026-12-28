@@ -1,0 +1,56 @@
+name: FlowSentinel review
+
+on:
+  pull_request:
+    paths:
+      - "**/*.xml"
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements-runtime.txt
+      - name: Install
+        run: |
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -r requirements-runtime.txt
+          pip install -e .
+      - name: Restore model weights
+        uses: actions/cache@v4
+        with:
+          path: artifacts/codebert
+          key: codebert-models-v1
+      - name: Fetch model weights
+        run: python scripts/fetch_models.py
+      - name: Find changed XML files
+        run: |
+          git diff --name-only --diff-filter=AM "origin/${{ github.base_ref }}...HEAD" -- '*.xml' > changed.txt
+          cat changed.txt
+      - name: Review
+        id: review
+        continue-on-error: true
+        run: python scripts/review_files.py $(cat changed.txt) --out comment.md --fail-on found
+      - name: Job summary
+        if: always() && hashFiles('comment.md') != ''
+        run: cat comment.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Comment on the pull request
+        if: always() && hashFiles('comment.md') != '' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh pr comment ${{ github.event.pull_request.number }} --edit-last --body-file comment.md \
+            || gh pr comment ${{ github.event.pull_request.number }} --body-file comment.md
+      - name: Fail the check if issues were found
+        if: steps.review.outcome == 'failure'
+        run: exit 1
